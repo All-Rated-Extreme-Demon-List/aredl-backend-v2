@@ -5,8 +5,9 @@ use crate::{
     list::submissions::SubmissionStatus,
     notifications::WebsocketNotification,
     scheduled::{sleep_until_next, startup_schedule},
-    schema::{notifications, shifts, submissions},
+    schema::{notifications, shifts, submissions, user_bans, users},
     shifts::{Shift, ShiftStatus},
+    users::{bans::UserBan, User},
 };
 use chrono::Utc;
 use diesel::prelude::*;
@@ -21,6 +22,7 @@ pub struct CleanupResult {
     pub deleted_notifications: usize,
     pub released_claimed_submissions: usize,
     pub expired_shifts: usize,
+    pub expired_bans: usize,
 }
 
 pub async fn start_data_cleaner(
@@ -45,7 +47,7 @@ pub async fn cleanup(
     db: Arc<DbAppState>,
     notify_tx: broadcast::Sender<WebsocketNotification>,
 ) -> Result<CleanupResult, ApiError> {
-    let (deleted_notifications, released_claimed_submissions, expired_shifts) = db
+    let (deleted_notifications, released_claimed_submissions, expired_shifts, expired_bans) = db
         .run(move |conn| {
             let now = Utc::now();
 
@@ -89,7 +91,44 @@ pub async fn cleanup(
                         AuditLogEntry::log_update(conn, None, before, after)?;
                     }
                 }
-                Ok((deleted, released, expired))
+                let bans_to_expire = user_bans::table
+                    .filter(user_bans::ended_at.is_null())
+                    .filter(user_bans::expires_at.le(now))
+                    .order(user_bans::user_id)
+                    .for_update()
+                    .select(UserBan::as_select())
+                    .load::<UserBan>(conn)?
+                    .into_iter()
+                    .map(|ban| (ban.id, ban))
+                    .collect::<std::collections::HashMap<_, _>>();
+
+                let expired_bans = diesel::update(
+                    user_bans::table.filter(user_bans::id.eq_any(bans_to_expire.keys().copied())),
+                )
+                .set(user_bans::ended_at.eq(user_bans::expires_at))
+                .returning(UserBan::as_select())
+                .get_results::<UserBan>(conn)?;
+                for after_ban in &expired_bans {
+                    if let Some(before_ban) = bans_to_expire.get(&after_ban.id) {
+                        AuditLogEntry::log_update(conn, None, before_ban, after_ban)?;
+                    }
+
+                    let before_user = User::find(conn, after_ban.user_id)?;
+                    // restore the user's selected account status (unranked etc) from before the ban
+                    let restored_user = diesel::update(
+                        users::table
+                            .find(after_ban.user_id)
+                            .filter(users::account_status.eq(after_ban.account_status)),
+                    )
+                    .set(users::account_status.eq(users::preferred_account_status))
+                    .returning(User::as_select())
+                    .get_result::<User>(conn)
+                    .optional()?;
+                    if let Some(restored_user) = restored_user {
+                        AuditLogEntry::log_update(conn, None, &before_user, &restored_user)?;
+                    }
+                }
+                Ok((deleted, released, expired, expired_bans.len()))
             })
         })
         .await?;
@@ -100,5 +139,6 @@ pub async fn cleanup(
         deleted_notifications,
         released_claimed_submissions,
         expired_shifts: expired_shifts.len(),
+        expired_bans,
     })
 }

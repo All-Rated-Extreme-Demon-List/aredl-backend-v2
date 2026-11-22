@@ -30,6 +30,7 @@ pub enum AuditAction {
 #[DbValueStyle = "PascalCase"]
 pub enum AuditEntityType {
     User,
+    UserBan,
     Level,
     Record,
     Pack,

@@ -3,6 +3,7 @@ use diesel::pg::{Pg, PgValue};
 use diesel::serialize::{self, Output, ToSql};
 use diesel::sql_types::Integer;
 use serde::{Deserialize, Serialize};
+use strum_macros::Display;
 use utoipa::openapi::{RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
@@ -20,6 +21,7 @@ use utoipa::{PartialSchema, ToSchema};
     Deserialize,
     diesel::AsExpression,
     diesel::FromSqlRow,
+    Display,
 )]
 #[repr(i32)]
 #[diesel(sql_type = Integer)]

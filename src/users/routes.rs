@@ -5,8 +5,8 @@ use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::users::{
-    avatar, badges, me, merge, names, AccountStatus, PlaceholderOptions, User,
-    UserAccountStatusUpdate, UserListQueryOptions, UserPage, UserResolved, UserUpdate,
+    avatar, badges, bans, me, merge, names, AccountStatus, PlaceholderOptions, User,
+    UserListQueryOptions, UserPage, UserResolved, UserUpdate,
 };
 use actix_web::{delete, get, patch, post, web, HttpResponse};
 use std::sync::Arc;
@@ -160,67 +160,6 @@ async fn update(
 }
 
 #[utoipa::path(
-    patch,
-    summary = "[Staff]Edit account status",
-    description = "Edit a user's account status. Your privilege level needs to be strictly higher than the one of the user you are trying to edit.    \n\
-        \n\
-        | Value | Account status |    \n\
-        |---|---|    \n\
-        | 0 | Normal (No restriction)|    \n\
-        | 1 | Semi-unranked (Does not appear on user leaderboards, but still contributes records to country and clan leaderboards)|    \n\
-        | 2 | Unranked (Does not want to appear on leaderboards, but is still able to submit records)|    \n\
-        | 3 | List banned (Has been banned from the list. Does not appear on leaderboards, and isn't able to submit records)|    \n\
-        | 4 | Redacted (Hidden users that have been removed from the site for various reasons, but whose account are kept for internal purposes)|    \n\
-        | 5 | Deleted (Accounts that have been removed from the site. Cannot be manually set through this endpoint.)|    \n\
-    ",
-    tag = "Users",
-    params(
-        ("id" = String, description = "The internal UUID, username or discord ID of the user")
-    ),
-    request_body = UserAccountStatusUpdate,
-    responses(
-        (status = 200, body = User),
-        (status = 400, description = "Account status cannot be manually set to deleted, use the delete endpoint instead.", body = ErrorResponse),
-        (status = 403, description = "Insufficient privilege to affect this user, missing UserRedact permission, or the user has been deleted", body = ErrorResponse, examples(
-            ("user_privilege" = (value = json!({"message": "You do not have sufficient privilege to affect this user."}))),
-            ("redact_permission" = (value = json!({"message": "You do not have the required permission (UserRedact) to perform this action"})))
-        )),
-        (status = 404, description = "User not found", body = ErrorResponse)
-    ),
-    security(("bearer_token" = ["UserBan"])),
-)]
-#[patch("/{id}/ban", wrap = "UserAuth::require(Permission::UserBan)")]
-async fn update_account_status(
-    db: web::Data<Arc<DbAppState>>,
-    id: web::Path<String>,
-    user: web::Json<UserAccountStatusUpdate>,
-    authenticated: Authenticated,
-    root_span: RootSpan,
-) -> Result<HttpResponse, ApiError> {
-    root_span.record("body", tracing::field::debug(&user));
-    let result = db
-        .transaction(move |conn| {
-            let before = User::find(conn, id.as_str())?;
-            let user_id = before.id;
-            authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
-            if user.account_status == AccountStatus::Redacted {
-                authenticated.ensure_has_permission(conn, Permission::UserRedact)?;
-            }
-            let updated_user = User::update_account_status(
-                conn,
-                &authenticated,
-                user_id,
-                user.into_inner().account_status,
-            )?;
-            AuditLogEntry::log_update(conn, Some(authenticated.user_id), &before, &updated_user)?;
-            Ok::<_, ApiError>(updated_user)
-        })
-        .await?;
-
-    Ok(HttpResponse::Ok().json(result))
-}
-
-#[utoipa::path(
     delete,
     summary = "[Staff]Delete user",
     description = "Soft delete a user: anonymize their profile, clear Discord data and connected accounts, invalidate their tokens, delete their records, and deny their submissions. Sets account status to 5 (Deleted). If they have verifications, those will be kept, but the account will be converted to a placeholder one. Your privilege level must be strictly higher than the target user's.",
@@ -253,6 +192,7 @@ async fn delete(
     nest(
         (path = "/{id}/avatar", api = avatar::ApiDoc),
         (path = "/{id}/badges", api = badges::ApiDoc),
+        (path = "/{id}/bans", api = bans::ApiDoc),
         (path = "/names", api = names::ApiDoc),
         (path = "/@me", api = me::ApiDoc),
         (path = "/merge", api = merge::ApiDoc),
@@ -262,7 +202,6 @@ async fn delete(
             User,
             PlaceholderOptions,
             UserUpdate,
-            UserAccountStatusUpdate,
         )
     ),
     paths(
@@ -270,7 +209,6 @@ async fn delete(
         list,
         create_placeholder,
         update,
-        update_account_status,
         delete
     )
 )]
@@ -280,6 +218,7 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
         web::scope("/users")
             .configure(badges::init_routes)
             .configure(me::init_routes)
+            .configure(bans::init_routes)
             .configure(avatar::init_routes)
             .configure(names::init_routes)
             .configure(merge::init_routes)
@@ -287,7 +226,6 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
             .service(list)
             .service(create_placeholder)
             .service(update)
-            .service(update_account_status)
             .service(delete),
     );
 }

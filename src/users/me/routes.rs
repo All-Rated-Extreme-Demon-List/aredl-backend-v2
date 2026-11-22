@@ -2,8 +2,10 @@ use crate::app_data::db::DbAppState;
 use crate::audit::AuditLogEntry;
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
+use crate::page_helper::{PageQuery, Paginated};
 use crate::users::avatar::{AvatarRefresher, RefreshError};
 use crate::users::badges::{UserBadge, UserBadgeResolved};
+use crate::users::bans::{UserBan, UserBanPage};
 use crate::users::me::{clan, notifications, settings, UserMeUpdate};
 use crate::users::{User, UserResolved};
 use actix_web::{delete, get, patch, post, web, HttpResponse};
@@ -34,6 +36,34 @@ async fn find(
         })
         .await?;
     Ok(HttpResponse::Ok().json(user))
+}
+
+#[utoipa::path(
+    get,
+    summary = "[Auth]Get my bans",
+    description = "List all bans/redactions that the authenticated user has received",
+    tag = "Users - Me",
+    params(PageQuery<20>),
+    responses((status = 200, body = Paginated<UserBanPage>), (status = 401, body = ErrorResponse)),
+    security(("bearer_token" = [])),
+)]
+#[get("/bans", wrap = "UserAuth::load()")]
+async fn list_bans(
+    db: web::Data<Arc<DbAppState>>,
+    page: web::Query<PageQuery<20>>,
+    authenticated: Authenticated,
+) -> Result<HttpResponse, ApiError> {
+    let result = db
+        .run(move |conn| {
+            UserBan::find_all_user(
+                conn,
+                authenticated.user_id,
+                page.into_inner(),
+                &authenticated,
+            )
+        })
+        .await?;
+    Ok(HttpResponse::Ok().json(result))
 }
 
 #[utoipa::path(
@@ -159,6 +189,7 @@ async fn delete(
     paths(
         sync,
         find,
+        list_bans,
         update,
         refresh_avatar,
         delete,
@@ -175,6 +206,7 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
             .service(sync)
             .service(refresh_avatar)
             .service(find)
+            .service(list_bans)
             .service(update)
             .service(delete),
     );

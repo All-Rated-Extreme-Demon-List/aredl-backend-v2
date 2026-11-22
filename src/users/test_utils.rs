@@ -180,6 +180,21 @@ pub async fn set_test_user_account_status(
 }
 
 #[cfg(test)]
+pub fn set_test_user_preferred_account_status(
+    db: &Arc<DbAppState>,
+    user_id: Uuid,
+    account_status: AccountStatus,
+) {
+    diesel::update(users::table.find(user_id))
+        .set((
+            users::account_status.eq(account_status),
+            users::preferred_account_status.eq(account_status),
+        ))
+        .execute(&mut db.connection().unwrap())
+        .expect("Failed to set test user's preferred account status");
+}
+
+#[cfg(test)]
 pub async fn set_test_user_background_level(
     db: &Arc<DbAppState>,
     user_id: Uuid,

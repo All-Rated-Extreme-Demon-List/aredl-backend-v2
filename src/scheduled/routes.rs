@@ -125,7 +125,7 @@ async fn nlw(
 #[utoipa::path(
     post,
     summary = "[Staff]Cleanup",
-    description = "Deletes old notifications, sets back to Pending submissions that have been claimed for too long, and expire overdue shifts.",
+    description = "Deletes old notifications, sets back to Pending submissions that have been claimed for too long, and expire overdue shifts and user bans.",
     tag = "Scheduled",
     responses(
         (status = 200, body = CleanupResult),

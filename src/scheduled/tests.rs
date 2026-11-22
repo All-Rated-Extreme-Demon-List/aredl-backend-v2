@@ -1,6 +1,9 @@
 #[cfg(test)]
 use {
-    super::{sync_patreon_plus::apply_patreon_plus_sync, test_utils::get_matview_refresh_time},
+    super::{
+        data_cleaner, sync_patreon_plus::apply_patreon_plus_sync,
+        test_utils::get_matview_refresh_time,
+    },
     crate::{
         auth::{
             create_test_token, oauth::OAuthProvider, test_utils::seed_connected_account, Permission,
@@ -21,11 +24,40 @@ use {
             users_with_role,
         },
         test_utils::{assert_error_response, init_test_app},
-        users::test_utils::create_test_user,
+        users::{
+            bans::test_utils::{create_test_ban, get_test_ban, set_test_ban_to_expire},
+            test_utils::{create_test_user, get_test_user, set_test_user_preferred_account_status},
+            AccountStatus,
+        },
     },
     actix_web::{http::StatusCode, test},
     std::collections::HashSet,
 };
+
+#[actix_web::test]
+async fn cleanup_expires_bans_and_restores_preference() {
+    let (_, db, _, notify_tx) = init_test_app().await;
+    let (target, _) = create_test_user(&db, None).await;
+    let (permanent_target, _) = create_test_user(&db, None).await;
+    set_test_user_preferred_account_status(&db, target, AccountStatus::Unranked);
+    let expired_ban = create_test_ban(&db, target, AccountStatus::ListBanned);
+    let permanent_ban = create_test_ban(&db, permanent_target, AccountStatus::ListBanned);
+    set_test_ban_to_expire(&db, expired_ban);
+
+    let result = data_cleaner::cleanup(db.clone(), notify_tx).await.unwrap();
+
+    assert_eq!(result.expired_bans, 1);
+    assert!(get_test_ban(&db, expired_ban).ended_at.is_some());
+    assert_eq!(
+        get_test_user(&db, target).account_status,
+        AccountStatus::Unranked
+    );
+    assert!(get_test_ban(&db, permanent_ban).ended_at.is_none());
+    assert_eq!(
+        get_test_user(&db, permanent_target).account_status,
+        AccountStatus::ListBanned
+    );
+}
 
 #[actix_web::test]
 async fn patreon_sync_sets_plus_role_to_active_linked_patrons() {

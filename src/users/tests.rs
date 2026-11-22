@@ -383,15 +383,15 @@ async fn deleted_status_cannot_be_manually_set_or_later_edited() {
     .await;
     let token =
         create_test_token(staff_id, &auth.jwt_encoding_key).expect("Failed to create token");
-    let req = test::TestRequest::patch()
-        .uri(&format!("/users/{target_id}/ban"))
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/{target_id}/bans"))
         .insert_header(("Authorization", format!("Bearer {token}")))
-        .set_json(json!({"account_status": 5}))
+        .set_json(json!({"account_status": 5, "reason": "Test ban"}))
         .to_request();
     assert_error_response!(
         test::call_service(&app, req).await,
         StatusCode::BAD_REQUEST,
-        Some("Account status cannot be manually set to deleted, use the delete endpoint instead.")
+        Some("Ban status can either be ListBanned or Redacted")
     );
     let req = test::TestRequest::delete()
         .uri(&format!("/users/{target_id}"))
@@ -401,10 +401,10 @@ async fn deleted_status_cannot_be_manually_set_or_later_edited() {
         test::call_service(&app, req).await.status(),
         StatusCode::NO_CONTENT
     );
-    let req = test::TestRequest::patch()
-        .uri(&format!("/users/{target_id}/ban"))
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/{target_id}/bans"))
         .insert_header(("Authorization", format!("Bearer {token}")))
-        .set_json(json!({"account_status": 0}))
+        .set_json(json!({"account_status": 3, "reason": "Test ban"}))
         .to_request();
     assert_error_response!(
         test::call_service(&app, req).await,
@@ -538,10 +538,10 @@ async fn ban_user() {
     let manager_token = create_test_token(manager_user_id, &auth.jwt_encoding_key)
         .expect("Failed to generate token");
 
-    let ban_payload = json!({ "account_status": 3 });
+    let ban_payload = json!({ "account_status": 3, "reason": "Test ban" });
 
-    let req = test::TestRequest::patch()
-        .uri(&format!("/users/{user_id}/ban"))
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/{user_id}/bans"))
         .insert_header(("Authorization", format!("Bearer {staff_token}")))
         .set_json(&ban_payload)
         .to_request();
@@ -571,10 +571,10 @@ async fn redact_user_requires_redact_permission() {
     let staff_token =
         create_test_token(staff_user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    let redact_payload = json!({ "account_status": 4 });
+    let redact_payload = json!({ "account_status": 4, "reason": "Test redaction" });
 
-    let req = test::TestRequest::patch()
-        .uri(&format!("/users/{user_id}/ban"))
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/{user_id}/bans"))
         .insert_header(("Authorization", format!("Bearer {staff_token}")))
         .set_json(&redact_payload)
         .to_request();
@@ -596,10 +596,10 @@ async fn redact_user_succeeds_with_redact_permission() {
     let staff_token =
         create_test_token(staff_user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    let redact_payload = json!({ "account_status": 4 });
+    let redact_payload = json!({ "account_status": 4, "reason": "Test redaction" });
 
-    let req = test::TestRequest::patch()
-        .uri(&format!("/users/{user_id}/ban"))
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/{user_id}/bans"))
         .insert_header(("Authorization", format!("Bearer {staff_token}")))
         .set_json(&redact_payload)
         .to_request();

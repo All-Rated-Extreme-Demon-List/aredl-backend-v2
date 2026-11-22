@@ -84,6 +84,8 @@ pub struct User {
     pub country: Option<i32>,
     /// Account status of the user.
     pub account_status: AccountStatus,
+    /// Accounts status chosen by the user (i.e. unranked etc), used to restore status when a ban ends
+    pub preferred_account_status: AccountStatus,
     /// Discord avatar hash of the user. Updated on every login.
     pub discord_avatar: Option<String>,
     /// Discord avatar decoration asset of the user. Updated on every login.
@@ -148,13 +150,6 @@ pub struct UserUpdate {
     /// New country of the user. Uses the ISO 3166-1 numeric country code.
     #[serde(default, with = "double_option")]
     pub country: Option<Option<i32>>,
-}
-
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct UserAccountStatusUpdate {
-    /// New account status of the user.
-    #[schema(minimum = 0, maximum = 4)]
-    pub account_status: AccountStatus,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -462,43 +457,6 @@ impl User {
             AuditLogEntry::log_update(conn, Some(authenticated.user_id), &before, &deleted_user)?;
             Ok(())
         })
-    }
-
-    pub fn update_account_status(
-        conn: &mut DbConnection,
-        authenticated: &Authenticated,
-        user_id: Uuid,
-        account_status: AccountStatus,
-    ) -> Result<User, ApiError> {
-        if account_status == AccountStatus::Deleted {
-            return Err(ApiError::BadRequest(
-                "Account status cannot be manually set to deleted, use the delete endpoint instead.",
-            ));
-        }
-        let user = diesel::update(
-            users::table
-                .filter(users::id.eq(user_id))
-                .filter(users::account_status.ne(AccountStatus::Deleted)),
-        )
-        .set(users::account_status.eq(account_status))
-        .returning(Self::as_select())
-        .get_result::<Self>(conn)?;
-
-        if account_status >= AccountStatus::ListBanned {
-            // Set user's pending submissions to `Denied`
-            diesel::update(
-                submissions::table
-                    .filter(submissions::submitted_by.eq(user_id))
-                    .filter(submissions::status.eq(SubmissionStatus::Pending)),
-            )
-            .set((
-                submissions::status.eq(SubmissionStatus::Denied),
-                submissions::reviewer_id.eq(Some(authenticated.user_id)),
-                submissions::reviewer_notes.eq("This submission has been automatically rejected because this player has been list banned."),
-            ))
-            .execute(conn)?;
-        }
-        Ok(user)
     }
 }
 

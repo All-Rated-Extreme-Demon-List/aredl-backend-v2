@@ -1,6 +1,5 @@
 #[cfg(test)]
 use {
-    crate::users::AccountStatus,
     crate::{
         audit::AuditAction,
         auth::create_test_token,
@@ -14,14 +13,18 @@ use {
             List,
         },
         test_utils::{assert_error_response, init_test_app},
-        users::test_utils::{
-            create_test_user, latest_audit_entry_for_user, set_test_user_account_status,
-            set_test_user_background_level,
+        users::{
+            bans::test_utils::create_test_ban,
+            test_utils::{
+                create_test_user, latest_audit_entry_for_user, set_test_user_account_status,
+                set_test_user_background_level,
+            },
+            AccountStatus,
         },
     },
     actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
-    serde_json::json,
+    serde_json::{json, Value},
 };
 
 #[actix_web::test]
@@ -363,4 +366,26 @@ async fn cannot_feature_locked_badge() {
 
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status().as_u16(), 400);
+}
+
+#[actix_web::test]
+async fn get_own_bans_hides_staff_notes() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (user, _) = create_test_user(&db, None).await;
+    let (other, _) = create_test_user(&db, None).await;
+    let ban_id = create_test_ban(&db, user, AccountStatus::ListBanned);
+    create_test_ban(&db, other, AccountStatus::ListBanned);
+    let token = create_test_token(user, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::get()
+        .uri("/users/@me/bans")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = read_body_json(response).await;
+    let bans = body["data"].as_array().unwrap();
+    assert_eq!(bans.len(), 1);
+    assert_eq!(bans[0]["id"], ban_id.to_string());
+    assert!(bans[0].get("staff_notes").is_none());
 }

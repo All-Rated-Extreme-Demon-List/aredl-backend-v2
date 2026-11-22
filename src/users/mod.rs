@@ -1,6 +1,7 @@
 mod account_status;
 pub mod avatar;
 pub mod badges;
+pub mod bans;
 pub(crate) mod id_resolver;
 pub mod me;
 mod merge;

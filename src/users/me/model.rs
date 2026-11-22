@@ -118,7 +118,11 @@ impl User {
                 .filter(users::id.eq(id))
                 .filter(users::account_status.ne(AccountStatus::Deleted)),
         )
-        .set(user)
+        .set((
+            user,
+            user.account_status
+                .map(|status| users::preferred_account_status.eq(status)),
+        ))
         .returning(User::as_select())
         .get_result::<User>(conn)?;
         Ok(result)

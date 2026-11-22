@@ -628,6 +628,20 @@ pub mod public {
     }
 
     diesel::table! {
+        user_bans (id) {
+            id -> Uuid,
+            user_id -> Uuid,
+            account_status -> Int4,
+            reason -> Text,
+            staff_notes -> Nullable<Text>,
+            created_by -> Nullable<Uuid>,
+            created_at -> Timestamptz,
+            expires_at -> Nullable<Timestamptz>,
+            ended_at -> Nullable<Timestamptz>,
+        }
+    }
+
+    diesel::table! {
         users (id) {
             id -> Uuid,
             username -> Varchar,
@@ -645,6 +659,7 @@ pub mod public {
             last_discord_avatar_update -> Nullable<Timestamp>,
             featured_badge_code -> Nullable<Varchar>,
             discord_avatar_decoration -> Nullable<Varchar>,
+            preferred_account_status -> Int4,
         }
     }
 
@@ -740,6 +755,7 @@ pub mod public {
         tags,
         user_badge_progress,
         user_badges,
+        user_bans,
         user_roles,
         users,
     );
