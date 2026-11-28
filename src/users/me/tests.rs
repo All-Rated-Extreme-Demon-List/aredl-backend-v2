@@ -383,8 +383,7 @@ async fn get_own_bans_hides_staff_notes() {
         .to_request();
     let response = test::call_service(&app, req).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let body: Value = read_body_json(response).await;
-    let bans = body["data"].as_array().unwrap();
+    let bans: Vec<Value> = read_body_json(response).await;
     assert_eq!(bans.len(), 1);
     assert_eq!(bans[0]["id"], ban_id.to_string());
     assert!(bans[0].get("staff_notes").is_none());

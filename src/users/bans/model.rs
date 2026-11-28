@@ -4,7 +4,6 @@ use crate::{
     auth::{Authenticated, Permission},
     error_handler::ApiError,
     list::submissions::SubmissionStatus,
-    page_helper::{PageQuery, Paginated},
     schema::{submissions, user_bans, users},
     users::{AccountStatus, BaseUser, User},
 };
@@ -92,11 +91,6 @@ impl From<(UserBan, Option<BaseUser>)> for UserBanResolved {
     }
 }
 
-#[derive(Serialize, ToSchema)]
-pub struct UserBanPage {
-    pub data: Vec<UserBanResolved>,
-}
-
 impl Auditable for UserBan {
     const ENTITY_TYPE: AuditEntityType = AuditEntityType::UserBan;
 
@@ -121,16 +115,13 @@ impl UserBan {
     pub fn find_all_user(
         conn: &mut DbConnection,
         user_id: Uuid,
-        page: PageQuery<20>,
         authenticated: &Authenticated,
-    ) -> Result<Paginated<UserBanPage>, ApiError> {
+    ) -> Result<Vec<UserBanResolved>, ApiError> {
         let can_view_notes = authenticated.has_permission(conn, Permission::UserBan)?;
         let mut data = user_bans::table
             .left_join(users::table)
             .filter(user_bans::user_id.eq(user_id))
             .order((user_bans::created_at.desc(), user_bans::id.desc()))
-            .limit(page.per_page())
-            .offset(page.offset())
             .select((Self::as_select(), Option::<BaseUser>::as_select()))
             .load::<(Self, Option<BaseUser>)>(conn)?
             .into_iter()
@@ -143,12 +134,7 @@ impl UserBan {
             }
         }
 
-        let count = user_bans::table
-            .filter(user_bans::user_id.eq(user_id))
-            .count()
-            .get_result(conn)?;
-
-        Ok(Paginated::from_data(page, count, UserBanPage { data }))
+        Ok(data)
     }
 
     pub fn create(

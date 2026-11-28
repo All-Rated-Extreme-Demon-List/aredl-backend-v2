@@ -58,8 +58,8 @@ async fn create_ban() {
         .to_request();
     let response = test::call_service(&app, req).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let body: Value = read_body_json(response).await;
-    assert_eq!(body["data"][0]["created_by"]["id"], json!(staff));
+    let body: Vec<Value> = read_body_json(response).await;
+    assert_eq!(body[0]["created_by"]["id"], json!(staff));
 }
 
 #[actix_web::test]
@@ -219,7 +219,7 @@ async fn ban_requires_permission() {
         .to_request();
     let response = test::call_service(&app, req).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let body: Value = read_body_json(response).await;
-    assert_eq!(body["data"][0]["staff_notes"], "Staff notes");
-    assert_eq!(body["data"][0].get("created_by"), Some(&Value::Null));
+    let body: Vec<Value> = read_body_json(response).await;
+    assert_eq!(body[0]["staff_notes"], "Staff notes");
+    assert_eq!(body[0].get("created_by"), Some(&Value::Null));
 }

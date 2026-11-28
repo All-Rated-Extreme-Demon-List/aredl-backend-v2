@@ -2,9 +2,8 @@ use crate::{
     app_data::db::DbAppState,
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
-    page_helper::{PageQuery, Paginated},
     users::{
-        bans::{UserBan, UserBanCreate, UserBanPage, UserBanResolved, UserBanUpdate},
+        bans::{UserBan, UserBanCreate, UserBanResolved, UserBanUpdate},
         User,
     },
 };
@@ -19,21 +18,20 @@ use uuid::Uuid;
     summary = "[Staff]Get user bans",
     description = "List all bans/redactions that a user has received",
     tag = "Users - Bans",
-    params(("id" = String, Path, description = "Internal UUID, username, or Discord ID"), PageQuery<20>),
-    responses((status = 200, body = Paginated<UserBanPage>), (status = 401, body = ErrorResponse), (status = 403, body = ErrorResponse), (status = 404, body = ErrorResponse)),
+    params(("id" = String, Path, description = "Internal UUID, username, or Discord ID")),
+    responses((status = 200, body = [UserBanResolved]), (status = 401, body = ErrorResponse), (status = 403, body = ErrorResponse), (status = 404, body = ErrorResponse)),
     security(("bearer_token" = ["UserBan"])),
 )]
 #[get("", wrap = "UserAuth::require(Permission::UserBan)")]
 async fn list(
     db: web::Data<Arc<DbAppState>>,
     id: web::Path<String>,
-    page: web::Query<PageQuery<20>>,
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
     let result = db
         .run(move |conn| {
             let user = User::find_with_merge_fallback(conn, id.as_str())?;
-            UserBan::find_all_user(conn, user.id, page.into_inner(), &authenticated)
+            UserBan::find_all_user(conn, user.id, &authenticated)
         })
         .await?;
     Ok(HttpResponse::Ok().json(result))
@@ -143,7 +141,7 @@ async fn revoke(
 #[derive(OpenApi)]
 #[openapi(
     tags((name = "Users - Bans", description = "User bans/redactions")),
-    components(schemas(UserBan, UserBanCreate, UserBanPage, UserBanResolved, UserBanUpdate)),
+    components(schemas(UserBan, UserBanCreate, UserBanResolved, UserBanUpdate)),
     paths(list, create, update, revoke)
 )]
 pub struct ApiDoc;
