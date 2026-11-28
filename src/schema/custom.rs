@@ -5,8 +5,8 @@ use crate::schema::{
     audit_logs, bounties, bounty_completed, clan_invites, clans, last_gddl_update,
     level_custom_copies, level_notes, level_updates, levels, levels_created, merge_requests,
     pack_levels, pack_tiers, packs, permissions, position_history, position_history_full_view,
-    records, roles, submission_daily_level_stats, submission_history, submissions, user_roles,
-    users,
+    records, roles, submission_daily_level_stats, submission_history, submissions, user_bans,
+    user_roles, users,
 };
 
 diesel::table! {
@@ -248,3 +248,4 @@ diesel::joinable!(submission_daily_level_stats -> levels (level_id));
 diesel::joinable!(submission_history -> submissions (submission_id));
 diesel::joinable!(submissions -> levels (level_id));
 diesel::joinable!(submissions -> users (submitted_by));
+diesel::joinable!(user_bans -> users (created_by));

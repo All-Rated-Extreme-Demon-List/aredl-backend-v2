@@ -6,7 +6,7 @@ use crate::{
     list::submissions::SubmissionStatus,
     page_helper::{PageQuery, Paginated},
     schema::{submissions, user_bans, users},
-    users::{AccountStatus, User},
+    users::{AccountStatus, BaseUser, User},
 };
 use chrono::{DateTime, Utc};
 use diesel::{pg::Pg, prelude::*};
@@ -58,8 +58,43 @@ pub struct UserBanUpdate {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct UserBanResolved {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub account_status: AccountStatus,
+    /// Public reason for the ban (shown to the user)
+    pub reason: String,
+    /// Staff only additional note
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub staff_notes: Option<String>,
+    /// The moderator who added this ban
+    pub created_by: Option<BaseUser>,
+    pub created_at: DateTime<Utc>,
+    /// When this ban should expire (permanent ban if null)
+    pub expires_at: Option<DateTime<Utc>>,
+    /// When this ban was revoked (either by staff or automatically after `expires_at`)
+    pub ended_at: Option<DateTime<Utc>>,
+}
+
+impl From<(UserBan, Option<BaseUser>)> for UserBanResolved {
+    fn from((ban, created_by): (UserBan, Option<BaseUser>)) -> Self {
+        Self {
+            id: ban.id,
+            user_id: ban.user_id,
+            account_status: ban.account_status,
+            reason: ban.reason,
+            staff_notes: ban.staff_notes,
+            created_by,
+            created_at: ban.created_at,
+            expires_at: ban.expires_at,
+            ended_at: ban.ended_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct UserBanPage {
-    pub data: Vec<UserBan>,
+    pub data: Vec<UserBanResolved>,
 }
 
 impl Auditable for UserBan {
@@ -91,12 +126,16 @@ impl UserBan {
     ) -> Result<Paginated<UserBanPage>, ApiError> {
         let can_view_notes = authenticated.has_permission(conn, Permission::UserBan)?;
         let mut data = user_bans::table
+            .left_join(users::table)
             .filter(user_bans::user_id.eq(user_id))
             .order((user_bans::created_at.desc(), user_bans::id.desc()))
             .limit(page.per_page())
             .offset(page.offset())
-            .select(Self::as_select())
-            .load::<Self>(conn)?;
+            .select((Self::as_select(), Option::<BaseUser>::as_select()))
+            .load::<(Self, Option<BaseUser>)>(conn)?
+            .into_iter()
+            .map(UserBanResolved::from)
+            .collect::<Vec<_>>();
 
         if !can_view_notes {
             for ban in &mut data {

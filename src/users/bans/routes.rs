@@ -4,7 +4,7 @@ use crate::{
     error_handler::{ApiError, ErrorResponse},
     page_helper::{PageQuery, Paginated},
     users::{
-        bans::{UserBan, UserBanCreate, UserBanPage, UserBanUpdate},
+        bans::{UserBan, UserBanCreate, UserBanPage, UserBanResolved, UserBanUpdate},
         User,
     },
 };
@@ -143,7 +143,7 @@ async fn revoke(
 #[derive(OpenApi)]
 #[openapi(
     tags((name = "Users - Bans", description = "User bans/redactions")),
-    components(schemas(UserBan, UserBanCreate, UserBanPage, UserBanUpdate)),
+    components(schemas(UserBan, UserBanCreate, UserBanPage, UserBanResolved, UserBanUpdate)),
     paths(list, create, update, revoke)
 )]
 pub struct ApiDoc;
