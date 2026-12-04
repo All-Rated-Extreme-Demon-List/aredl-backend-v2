@@ -60,6 +60,8 @@ async fn submission_stats_filter_reviewer() {
     assert_eq!(entry["accepted"].as_i64().unwrap(), 1);
     assert_eq!(entry["denied"].as_i64().unwrap(), 1);
     assert_eq!(entry["reviewed"].as_i64().unwrap(), 2);
+    assert_eq!(entry["reviewed_via_queue"], 0);
+    assert_eq!(entry["reviewed_outside_queue"], 0);
 }
 
 #[actix_web::test]

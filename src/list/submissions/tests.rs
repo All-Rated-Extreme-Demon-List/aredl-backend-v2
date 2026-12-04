@@ -1932,7 +1932,7 @@ async fn increment_shift() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
     let body: serde_json::Value = read_body_json(resp).await;
-    let sub_id = body["id"].as_str().unwrap().to_owned();
+    let sub_id = body["id"].as_str().unwrap().parse::<Uuid>().unwrap();
 
     let accept_data = json!({"status": "Accepted", "reviewer_notes":"ok"});
     let req = test::TestRequest::patch()
@@ -1945,6 +1945,45 @@ async fn increment_shift() {
 
     let count = get_test_shift(&db, shift_id).completed_count;
     assert_eq!(count, 1);
+    assert_eq!(
+        latest_test_submission_history(&db, sub_id).reviewed_via_claim,
+        Some(true)
+    );
+}
+
+#[actix_web::test]
+async fn manual_claims_do_not_count_as_queue_reviews() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (submitter_id, _) = create_test_user(&db, None).await;
+    let (reviewer_id, _) = create_test_full_reviewer(&db).await;
+    let token = create_test_token(reviewer_id, &auth.jwt_encoding_key).unwrap();
+    let level = create_test_level(&db).await;
+    let submission = create_test_submission(level, submitter_id, &db).await;
+    let uri = format!("/classic/submissions/{submission}");
+
+    let claim = test::TestRequest::patch()
+        .uri(&uri)
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .set_json(json!({"status": "Claimed"}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, claim).await.status(),
+        StatusCode::OK
+    );
+
+    let deny = test::TestRequest::patch()
+        .uri(&uri)
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .set_json(json!({"status": "Denied"}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, deny).await.status(),
+        StatusCode::OK
+    );
+
+    let decision = latest_test_submission_history(&db, submission);
+    assert_eq!(decision.status, SubmissionStatus::Denied);
+    assert_eq!(decision.reviewed_via_claim, Some(false));
 }
 
 #[actix_web::test]

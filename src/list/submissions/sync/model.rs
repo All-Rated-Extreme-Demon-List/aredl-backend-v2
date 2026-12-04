@@ -119,6 +119,7 @@ impl RecordsSync {
                             submissions::completion_time.eq(imported_record.completion_time),
                             submissions::status.eq(SubmissionStatus::Accepted),
                             submissions::reviewer_id.eq::<Option<uuid::Uuid>>(None),
+                            submissions::claimed_via_queue.eq(false),
                             submissions::reviewer_notes.eq::<Option<String>>(Some(format!(
                                 "Accepted via {provider} sync"
                             ))),

@@ -34,6 +34,7 @@ pub struct SubmissionHistory {
     pub reviewer_notes: Option<String>,
     pub private_reviewer_notes: Option<String>,
     pub reviewer_id: Option<Uuid>,
+    pub reviewed_via_claim: Option<bool>,
     pub locked: Option<bool>,
 }
 
@@ -77,6 +78,8 @@ pub struct SubmissionHistoryResolved {
     /// [MOD ONLY] User who reviewed the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reviewer: Option<BaseUser>,
+    /// Whether this was reviewed through claiming a queue record or not (Unknown if null)
+    pub reviewed_via_claim: Option<bool>,
     /// Whether or not this submission has been locked by a staff member
     pub locked: Option<bool>,
 }
@@ -95,6 +98,7 @@ impl From<(SubmissionHistory, Option<BaseUser>)> for SubmissionHistoryResolved {
             reviewer_notes: history.reviewer_notes,
             private_reviewer_notes: history.private_reviewer_notes,
             reviewer: user,
+            reviewed_via_claim: history.reviewed_via_claim,
             user_notes: history.user_notes,
             timestamp: history.timestamp,
             video_url: history.video_url,

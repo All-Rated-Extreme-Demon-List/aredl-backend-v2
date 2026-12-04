@@ -214,6 +214,7 @@ impl UserBan {
             .set((
                 submissions::status.eq(SubmissionStatus::Denied),
                 submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                submissions::claimed_via_queue.eq(false),
                 submissions::reviewer_notes.eq("This submission has been automatically rejected because this player has been list banned."),
             )).execute(conn)?;
 

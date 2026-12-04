@@ -489,6 +489,8 @@ pub mod public {
             denied -> Int8,
             under_consideration -> Int8,
             reviewed -> Int8,
+            reviewed_via_queue -> Int8,
+            reviewed_outside_queue -> Int8,
         }
     }
 
@@ -501,6 +503,8 @@ pub mod public {
             denied -> Int8,
             under_consideration -> Int8,
             reviewed -> Int8,
+            reviewed_via_queue -> Int8,
+            reviewed_outside_queue -> Int8,
         }
     }
 
@@ -513,6 +517,8 @@ pub mod public {
             denied -> Int8,
             under_consideration -> Int8,
             reviewed -> Int8,
+            reviewed_via_queue -> Int8,
+            reviewed_outside_queue -> Int8,
         }
     }
 
@@ -538,6 +544,7 @@ pub mod public {
             private_reviewer_notes -> Nullable<Text>,
             locked -> Nullable<Bool>,
             completion_time -> Nullable<Int8>,
+            reviewed_via_claim -> Nullable<Bool>,
         }
     }
 
@@ -566,6 +573,7 @@ pub mod public {
             private_reviewer_notes -> Nullable<Text>,
             locked -> Bool,
             priority_at -> Timestamptz,
+            claimed_via_queue -> Bool,
         }
     }
 

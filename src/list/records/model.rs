@@ -287,6 +287,7 @@ impl Submission {
             let submission_update = (
                 SubmissionPatchMod::from(record),
                 submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                submissions::claimed_via_queue.eq(false),
             );
             Ok(
                 diesel::update(submissions::table.filter(submissions::id.eq(submission_id)))
@@ -427,6 +428,7 @@ impl Record {
             let submission_patch = (
                 SubmissionPatchMod::from(record.clone()),
                 submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                submissions::claimed_via_queue.eq(false),
             );
 
             let before = Self::find_for_update(conn, list, record_id)?;
@@ -498,6 +500,7 @@ impl Record {
                 .set((
                     submissions::status.eq(SubmissionStatus::Denied),
                     submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                    submissions::claimed_via_queue.eq(false),
                     submissions::reviewer_notes
                         .eq(Some("Record removed by a moderator".to_owned())),
                 ))

@@ -288,6 +288,7 @@ impl Submission {
                 .set((
                     submissions::status.eq(SubmissionStatus::Claimed),
                     submissions::reviewer_id.eq(authenticated.user_id),
+                    submissions::claimed_via_queue.eq(true),
                     submissions::updated_at.eq(chrono::Utc::now()),
                 ))
                 .execute(conn)?;

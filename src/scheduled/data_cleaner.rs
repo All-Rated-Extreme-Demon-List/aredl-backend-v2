@@ -66,6 +66,7 @@ pub async fn cleanup(
                 .set((
                     submissions::status.eq(SubmissionStatus::Pending),
                     submissions::reviewer_id.eq(None::<Uuid>),
+                    submissions::claimed_via_queue.eq(false),
                 ))
                 .execute(conn)?;
 

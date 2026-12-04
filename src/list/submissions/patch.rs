@@ -291,6 +291,7 @@ impl SubmissionPatchUser {
                 patch,
                 submissions::status.eq(SubmissionStatus::Pending),
                 submissions::reviewer_id.eq::<Option<Uuid>>(None),
+                submissions::claimed_via_queue.eq(false),
                 submissions::reviewer_notes.eq::<Option<String>>(None),
             ))
             .returning(Submission::as_select())
@@ -337,53 +338,65 @@ impl SubmissionPatchMod {
             )?));
         }
 
-        let old_submission: Submission = submissions::table
-            .filter(submissions::list_id.eq(list))
-            .filter(submissions::id.eq(id))
-            .select(Submission::as_select())
-            .first::<Submission>(conn)?;
-
-        if old_submission.submitted_by == authenticated.user_id {
-            return SubmissionPatchUser::patch(
-                patch.into(),
-                id,
-                conn,
-                list,
-                authenticated,
-                providers,
-            );
-        }
-
-        let can_edit_non_self_claimed =
-            authenticated.has_permission(conn, Permission::SubmissionEditNonSelfClaimed)?;
-
-        let can_edit_with_raw_footage =
-            authenticated.has_permission(conn, Permission::SubmissionEditWithRawFootage)?;
-
-        if !can_edit_non_self_claimed
-            && (old_submission.status != SubmissionStatus::Claimed
-                || old_submission.reviewer_id != Some(authenticated.user_id))
-            || (!can_edit_with_raw_footage && old_submission.raw_url.is_some())
-        {
-            return Err(ApiError::Forbidden(
-                "You do not have permission to edit this submission.",
-            ));
-        }
-
         let (result, websocket_type, completed_shift) = conn.transaction(
             |connection| -> Result<(Submission, Option<&'static str>, Option<Shift>), ApiError> {
+                let old_submission = submissions::table
+                    .filter(submissions::list_id.eq(list))
+                    .filter(submissions::id.eq(id))
+                    .select(Submission::as_select())
+                    .for_update()
+                    .first::<Submission>(connection)?;
+
+                if old_submission.submitted_by == authenticated.user_id {
+                    let updated = SubmissionPatchUser::patch(
+                        patch.into(),
+                        id,
+                        connection,
+                        list,
+                        authenticated,
+                        providers,
+                    )?;
+                    return Ok((updated, None, None));
+                }
+
+                let can_edit_non_self_claimed = authenticated.has_permission(
+                    connection,
+                    Permission::SubmissionEditNonSelfClaimed,
+                )?;
+                let can_edit_with_raw_footage = authenticated.has_permission(
+                    connection,
+                    Permission::SubmissionEditWithRawFootage,
+                )?;
+                let is_assigned_reviewer = old_submission.reviewer_id == Some(authenticated.user_id);
+
+                if !can_edit_non_self_claimed
+                    && (old_submission.status != SubmissionStatus::Claimed || !is_assigned_reviewer)
+                    || (!can_edit_with_raw_footage && old_submission.raw_url.is_some())
+                {
+                    return Err(ApiError::Forbidden(
+                        "You do not have permission to edit this submission.",
+                    ));
+                }
+
+                let old_status = old_submission.status;
+                let new_status = patch.status.clone().unwrap_or_else(|| old_status.clone());
+
+                let clear_claim = !is_assigned_reviewer
+                    || matches!(
+                        new_status,
+                        SubmissionStatus::Pending | SubmissionStatus::Accepted | SubmissionStatus::Denied
+                    );
+
                 let updated = diesel::update(submissions::table)
-            .filter(submissions::list_id.eq(list))
+                    .filter(submissions::list_id.eq(list))
                     .filter(submissions::id.eq(id))
                     .set((
-                        patch.clone(),
+                        patch,
                         submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                        clear_claim.then_some(submissions::claimed_via_queue.eq(false)),
                     ))
                     .returning(Submission::as_select())
                     .get_result::<Submission>(connection)?;
-
-                let old_status = old_submission.status;
-                let new_status = patch.status.unwrap_or(old_status.clone());
 
                 // Side effects when status changes to reviewed state
 

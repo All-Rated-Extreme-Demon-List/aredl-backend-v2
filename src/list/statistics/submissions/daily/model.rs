@@ -30,6 +30,8 @@ pub struct TotalDailyStats {
     pub denied: i64,
     pub under_consideration: i64,
     pub reviewed: i64,
+    pub reviewed_via_queue: i64,
+    pub reviewed_outside_queue: i64,
 }
 
 #[derive(Serialize, Deserialize, Queryable, Selectable, Debug, ToSchema, Clone)]
@@ -41,6 +43,8 @@ pub struct ReviewerDailyStats {
     pub denied: i64,
     pub under_consideration: i64,
     pub reviewed: i64,
+    pub reviewed_via_queue: i64,
+    pub reviewed_outside_queue: i64,
 }
 
 #[derive(Serialize, Deserialize, Queryable, Selectable, Debug, ToSchema, Clone)]
@@ -53,6 +57,8 @@ pub struct LevelDailyStats {
     pub denied: i64,
     pub under_consideration: i64,
     pub reviewed: i64,
+    pub reviewed_via_queue: i64,
+    pub reviewed_outside_queue: i64,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -67,6 +73,10 @@ pub struct ResolvedLeaderboardRow {
     pub under_consideration: i64,
     /// How many total submissions this reviewer has reviewed on this time period (accepted + denied + under consideration)
     pub reviewed: i64,
+    /// How many total submissions this reviewer reviewed through the queue claim system
+    pub reviewed_via_queue: i64,
+    /// How many total submissions this reviewer reviewed directly (so outside the queue claim system)
+    pub reviewed_outside_queue: i64,
 }
 
 #[derive(Default, Serialize, Deserialize, ToSchema)]
@@ -90,6 +100,10 @@ pub struct ResolvedDailyStats {
     pub under_consideration: i64,
     /// The total number of reviewed submissions on this day (accepted + denied + under consideration)
     pub reviewed: i64,
+    /// How many total submissions this reviewer reviewed through the queue claim system
+    pub reviewed_via_queue: i64,
+    /// How many total submissions this reviewer reviewed directly (so outside the queue claim system)
+    pub reviewed_outside_queue: i64,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -109,6 +123,8 @@ impl From<TotalDailyStats> for ResolvedDailyStats {
             denied: stats.denied,
             under_consideration: stats.under_consideration,
             reviewed: stats.reviewed,
+            reviewed_via_queue: stats.reviewed_via_queue,
+            reviewed_outside_queue: stats.reviewed_outside_queue,
         }
     }
 }
@@ -124,6 +140,8 @@ impl From<(ReviewerDailyStats, BaseUser)> for ResolvedDailyStats {
             denied: stats.denied,
             under_consideration: stats.under_consideration,
             reviewed: stats.reviewed,
+            reviewed_via_queue: stats.reviewed_via_queue,
+            reviewed_outside_queue: stats.reviewed_outside_queue,
         }
     }
 }
@@ -139,6 +157,8 @@ impl From<(LevelDailyStats, ExtendedBaseLevel)> for ResolvedDailyStats {
             denied: stats.denied,
             under_consideration: stats.under_consideration,
             reviewed: stats.reviewed,
+            reviewed_via_queue: stats.reviewed_via_queue,
+            reviewed_outside_queue: stats.reviewed_outside_queue,
         }
     }
 }
@@ -298,6 +318,8 @@ pub fn stats_mod_leaderboard(
                         row.denied += stats.denied;
                         row.under_consideration += stats.under_consideration;
                         row.reviewed += stats.reviewed;
+                        row.reviewed_via_queue += stats.reviewed_via_queue;
+                        row.reviewed_outside_queue += stats.reviewed_outside_queue;
                     })
                     .or_insert_with(|| ResolvedLeaderboardRow {
                         reviewer: user,
@@ -305,6 +327,8 @@ pub fn stats_mod_leaderboard(
                         denied: stats.denied,
                         under_consideration: stats.under_consideration,
                         reviewed: stats.reviewed,
+                        reviewed_via_queue: stats.reviewed_via_queue,
+                        reviewed_outside_queue: stats.reviewed_outside_queue,
                     });
                 map
             });
