@@ -17,7 +17,7 @@ use utoipa::OpenApi;
 #[utoipa::path(
     get,
     summary = "[Auth]Get queue position for a submission",
-    description = "Returns the position of a specific submission in the pending queue.",
+    description = "Returns the position of a specific submission in the pending/UR queue.",
     tag = "List - Submissions",
     responses(
         (status = 200, description = "Queue position found", body = QueuePositionResponse),
@@ -45,7 +45,7 @@ async fn get_queue_position(
 #[utoipa::path(
     get,
     summary = "Get submissions queue",
-    description = "Get the amount of pending submissions.",
+    description = "Get the amount of pending/UR submissions.",
     tag = "List - Submissions",
     params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
     responses(
