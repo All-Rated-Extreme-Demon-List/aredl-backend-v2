@@ -1,7 +1,7 @@
 use crate::app_data::db::DbConnection;
 use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
 use crate::auth::{permission, Authenticated, Permission};
-use crate::clans::Clan;
+use crate::clans::{Clan, ClanMember};
 use crate::error_handler::ApiError;
 use crate::list::records::Record;
 use crate::list::submissions::SubmissionStatus;
@@ -395,6 +395,8 @@ impl User {
                 .for_update()
                 .select(Self::as_select())
                 .first::<Self>(conn)?;
+
+            ClanMember::remove_for_deleted_user(conn, user_id, authenticated.user_id)?;
 
             if before.account_status == AccountStatus::Deleted {
                 return Ok(());

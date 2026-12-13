@@ -9,6 +9,11 @@ use {
             test_utils::{create_test_auth_token, seed_connected_account, seed_oauth_request},
             Permission,
         },
+        clans::test_utils::{
+            count_test_clan_members, create_named_test_clan, create_test_clan,
+            create_test_clan_member, latest_audit_entry_for_clan, test_clan_member,
+            test_clan_member_user_ids,
+        },
         list::{
             levels::test_utils::create_test_level,
             records::test_utils::{
@@ -89,6 +94,9 @@ async fn delete_user() {
         submission_ids.push(submission_id);
     }
     let (other_user_id, _) = create_test_user(&db, None).await;
+    let clan_id = create_test_clan(&db).await;
+    create_test_clan_member(&db, clan_id, user_id, 2).await;
+    create_test_clan_member(&db, clan_id, other_user_id, 0).await;
     let other_level_id = create_test_level(&db).await;
     let other_record_id = create_test_record(&db, other_user_id, other_level_id).await;
     let other_submission_id = get_test_record(&db, other_record_id).submission_id;
@@ -118,6 +126,8 @@ async fn delete_user() {
     assert_eq!(deleted.background_level, None);
     assert_eq!(deleted.featured_badge_code, None);
     assert!(deleted.access_valid_after > before.access_valid_after);
+    assert_eq!(test_clan_member_user_ids(&db, clan_id), vec![other_user_id]);
+    assert_eq!(test_clan_member(&db, clan_id, other_user_id).role, 2);
     let data = get_test_user_data_state(&db, user_id);
     assert_eq!(data.record_count, 0);
     assert_eq!(data.connected_account_count, 0);
@@ -157,6 +167,67 @@ async fn delete_user() {
         StatusCode::NO_CONTENT
     );
     assert_eq!(get_test_user(&db, user_id).username, deleted.username);
+}
+
+#[actix_web::test]
+async fn delete_user_transfers_clan_ownership() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (leader_id, _) = create_test_user(&db, None).await;
+    let mut remaining_user_ids = [
+        create_test_user(&db, None).await.0,
+        create_test_user(&db, None).await.0,
+        create_test_user(&db, None).await.0,
+    ];
+    remaining_user_ids.sort_unstable();
+    let [member_id, vice_leader_id, other_vice_leader_id] = remaining_user_ids;
+    let clan_id = create_test_clan(&db).await;
+    create_test_clan_member(&db, clan_id, leader_id, 2).await;
+    create_test_clan_member(&db, clan_id, other_vice_leader_id, 1).await;
+    create_test_clan_member(&db, clan_id, vice_leader_id, 1).await;
+    create_test_clan_member(&db, clan_id, member_id, 0).await;
+    let (staff_id, _) = create_test_user(&db, Some(Permission::UserDelete)).await;
+    let token = create_test_token(staff_id, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::delete()
+        .uri(&format!("/users/{leader_id}"))
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(count_test_clan_members(&db, clan_id, leader_id), 0);
+    assert_eq!(test_clan_member(&db, clan_id, vice_leader_id).role, 2);
+    assert_eq!(test_clan_member(&db, clan_id, other_vice_leader_id).role, 1);
+    assert_eq!(test_clan_member(&db, clan_id, member_id).role, 0);
+}
+
+#[actix_web::test]
+async fn delete_user_deletes_clan_if_only_one_member() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (leader_id, _) = create_test_user(&db, None).await;
+    let clan = create_named_test_clan(&db, "Solo Clan", "SOLO", None).await;
+    create_test_clan_member(&db, clan.id, leader_id, 2).await;
+    let token = create_test_token(leader_id, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::delete()
+        .uri("/users/@me")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, req).await.status(),
+        StatusCode::NO_CONTENT
+    );
+
+    let req = test::TestRequest::get()
+        .uri("/clans?name_filter=SOLO")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let clans: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(clans["data"], json!([]));
+    let audit = latest_audit_entry_for_clan(&db, clan.id, AuditAction::Delete);
+    assert_eq!(audit.actor_id, Some(leader_id));
 }
 
 #[actix_web::test]
@@ -255,6 +326,8 @@ async fn delete_user_keeps_verifications_visible_as_placeholder() {
 async fn delete_me_invalidates_access_refresh_and_api_key_tokens() {
     let (app, db, auth, _) = init_test_app().await;
     let (user_id, username) = create_test_user(&db, None).await;
+    let clan_id = create_test_clan(&db).await;
+    create_test_clan_member(&db, clan_id, user_id, 0).await;
     let token =
         create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
     let level_id = create_test_level(&db).await;
@@ -277,6 +350,7 @@ async fn delete_me_invalidates_access_refresh_and_api_key_tokens() {
     );
     assert_eq!(get_test_user(&db, user_id).global_name, username);
     assert!(get_test_user(&db, user_id).placeholder);
+    assert!(test_clan_member_user_ids(&db, clan_id).is_empty());
     assert_eq!(
         json!(get_test_record(&db, verification_record_id)),
         json!(verification)

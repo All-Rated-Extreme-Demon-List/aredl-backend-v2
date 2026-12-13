@@ -139,6 +139,73 @@ impl ClanMember {
         Ok(result)
     }
 
+    pub(crate) fn remove_for_deleted_user(
+        conn: &mut DbConnection,
+        user_id: Uuid,
+        actor_id: Uuid,
+    ) -> Result<(), ApiError> {
+        // removes the member from the clan before they are deleted
+        // if they are the owner, transfer it to someone else; if they're the only person, delete the clan
+        
+        let clan_id = clans::table // (select through the clans table to lock the row)
+            .filter(
+                clans::id.eq_any(
+                    clan_members::table
+                        .filter(clan_members::user_id.eq(user_id))
+                        .select(clan_members::clan_id),
+                ),
+            )
+            .select(clans::id)
+            .for_update()
+            .first::<Uuid>(conn)
+            .optional()?;
+
+
+        let Some(clan_id) = clan_id else {
+            return Ok(());
+        };
+
+        let removed = delete(clan_members::table)
+            .filter(clan_members::clan_id.eq(clan_id))
+            .filter(clan_members::user_id.eq(user_id))
+            .returning(Self::as_select())
+            .get_result::<Self>(conn)
+            .optional()?;
+
+        let Some(removed) = removed else {
+            return Ok(());
+        };
+
+        AuditLogEntry::log_delete(conn, Some(actor_id), &removed)?;
+
+        if removed.role != 2 {
+            return Ok(());
+        }
+
+        let transfer_owner_to = clan_members::table
+            .filter(clan_members::clan_id.eq(clan_id))
+            .order_by((clan_members::role.desc(), clan_members::user_id.asc()))
+            .select(Self::as_select())
+            .for_update()
+            .first::<Self>(conn)
+            .optional()?;
+
+        if let Some(transfer_owner_to) = transfer_owner_to {
+            let new_owner = diesel::update(clan_members::table.find(transfer_owner_to.id))
+                .set((
+                    clan_members::role.eq(2),
+                    clan_members::updated_at.eq(Utc::now()),
+                ))
+                .returning(Self::as_select())
+                .get_result::<Self>(conn)?;
+            AuditLogEntry::log_update(conn, Some(actor_id), &transfer_owner_to, &new_owner)?;
+        } else {
+            let deleted_clan = Clan::delete(conn, clan_id)?;
+            AuditLogEntry::log_delete(conn, Some(actor_id), &deleted_clan)?;
+        }
+        Ok(())
+    }
+
     pub fn set_all(
         conn: &mut DbConnection,
         clan_id: Uuid,
