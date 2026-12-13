@@ -8,8 +8,8 @@ use crate::list::submissions::SubmissionStatus;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::roles::Role;
 use crate::schema::{
-    clan_members, clans, merge_logs, oauth_connected_accounts, oauth_requests, records, roles,
-    submissions, user_roles, users,
+    clan_members, clans, levels_created, merge_logs, oauth_connected_accounts, oauth_requests,
+    records, roles, submissions, user_roles, users,
 };
 use crate::users::badges::{UserBadge, UserBadgeResolved};
 use crate::users::id_resolver::UserIdentifier;
@@ -402,14 +402,16 @@ impl User {
                 return Ok(());
             }
 
-            // only delete non verifications records/submissions
-
             let verification_submission_ids = records::table
                 .filter(records::submitted_by.eq(user_id))
                 .filter(records::is_verification.eq(true))
                 .select(records::submission_id)
                 .load::<Uuid>(conn)?;
-            let has_verifications = !verification_submission_ids.is_empty();
+            let keep_as_placeholder = !verification_submission_ids.is_empty()
+                || diesel::select(diesel::dsl::exists(
+                    levels_created::table.filter(levels_created::user_id.eq(user_id)),
+                ))
+                .get_result::<bool>(conn)?;
 
             let deleted_records = diesel::delete(
                 records::table
@@ -440,11 +442,11 @@ impl User {
 
             let deleted_user = diesel::update(users::table.find(user_id))
                 .set((
-                    (!before.placeholder || !has_verifications)
+                    (!before.placeholder || !keep_as_placeholder)
                         .then_some(users::username.eq(diesel::dsl::sql::<VarChar>("DEFAULT"))),
-                    users::global_name.eq(if has_verifications { before.global_name.clone() } else { "Deleted User".to_owned() }),
-                    users::account_status.eq(if has_verifications { before.account_status } else { AccountStatus::Deleted }),
-                    users::placeholder.eq(before.placeholder || has_verifications),
+                    users::global_name.eq(if keep_as_placeholder { before.global_name.clone() } else { "Deleted User".to_owned() }),
+                    users::account_status.eq(if keep_as_placeholder { before.account_status } else { AccountStatus::Deleted }),
+                    users::placeholder.eq(before.placeholder || keep_as_placeholder),
                     users::discord_id.eq(None::<String>),
                     users::discord_avatar.eq(None::<String>),
                     users::discord_avatar_decoration.eq(None::<String>),
