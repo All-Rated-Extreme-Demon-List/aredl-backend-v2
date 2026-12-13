@@ -427,7 +427,7 @@ impl User {
                     submissions::status.eq(SubmissionStatus::Denied),
                     submissions::reviewer_id.eq(Some(authenticated.user_id)),
                     submissions::claimed_via_queue.eq(false),
-                    submissions::reviewer_notes.eq("This submission has been automatically rejected because this user has been deleted."),
+                    submissions::reviewer_notes.eq("This submission has been automatically denied because this user has been deleted."),
                 ))
                 .execute(conn)?;
 

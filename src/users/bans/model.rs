@@ -215,7 +215,7 @@ impl UserBan {
                 submissions::status.eq(SubmissionStatus::Denied),
                 submissions::reviewer_id.eq(Some(authenticated.user_id)),
                 submissions::claimed_via_queue.eq(false),
-                submissions::reviewer_notes.eq("This submission has been automatically rejected because this player has been list banned."),
+                submissions::reviewer_notes.eq("This submission has been automatically denied because this player has been list banned."),
             )).execute(conn)?;
 
         AuditLogEntry::log_update(conn, Some(authenticated.user_id), &user_before, &user_after)?;
