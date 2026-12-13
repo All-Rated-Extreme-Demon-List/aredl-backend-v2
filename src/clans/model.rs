@@ -1,16 +1,16 @@
 use crate::app_data::db::DbConnection;
+use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
 use crate::auth::Authenticated;
 use crate::error_handler::ApiError;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::{clan_invites, clan_members, clans};
+use crate::users::User;
 use chrono::{DateTime, Utc};
 use diesel::pg::Pg;
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;
 use utoipa::ToSchema;
 use uuid::Uuid;
-
-use super::members::ClanMemberAdd;
 
 use diesel::prelude::*;
 #[derive(Serialize, Deserialize, Selectable, Queryable, Debug, ToSchema)]
@@ -98,6 +98,47 @@ pub struct ClanListQueryOptions {
     pub name_filter: Option<String>,
 }
 
+impl Auditable for Clan {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::Clan;
+
+    fn entity_id(&self) -> Uuid {
+        self.id
+    }
+
+    fn entity_display(&self, _conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(format!("[{}] {}", self.tag, self.global_name))
+    }
+}
+
+impl Auditable for ClanMember {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::ClanMember;
+
+    fn entity_id(&self) -> Uuid {
+        self.user_id
+    }
+
+    fn parent_entity_id(&self) -> Option<Uuid> {
+        Some(self.clan_id)
+    }
+
+    fn entity_display(&self, conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(User::find(conn, self.user_id)?.global_name)
+    }
+
+    fn parent_display(&self, conn: &mut DbConnection) -> Result<Option<String>, ApiError> {
+        let clan = clans::table
+            .find(self.clan_id)
+            .select(Clan::as_select())
+            .first(conn)?;
+        Ok(Some(clan.entity_display(conn)?))
+    }
+
+    // data is already stored in the id fields
+    fn ignored_fields() -> &'static [&'static str] {
+        &["id", "clan_id", "user_id", "created_at", "updated_at"]
+    }
+}
+
 impl Clan {
     pub fn create_empty(conn: &mut DbConnection, clan: &ClanCreate) -> Result<Self, ApiError> {
         if clan.global_name.len() > 100 {
@@ -170,18 +211,15 @@ impl Clan {
             .returning(Self::as_select())
             .get_result::<Self>(conn)?;
 
-        diesel::insert_into(clan_members::table)
-            .values(ClanMemberAdd {
-                clan_id: clan.id,
-                user_id: authenticated.user_id,
-            })
-            .execute(conn)?;
-
-        diesel::update(clan_members::table)
-            .filter(clan_members::clan_id.eq(clan.id))
-            .filter(clan_members::user_id.eq(authenticated.user_id))
-            .set(clan_members::role.eq(2))
-            .execute(conn)?;
+        let member = diesel::insert_into(clan_members::table)
+            .values((
+                clan_members::clan_id.eq(clan.id),
+                clan_members::user_id.eq(authenticated.user_id),
+                clan_members::role.eq(2),
+            ))
+            .returning(ClanMember::as_select())
+            .get_result::<ClanMember>(conn)?;
+        AuditLogEntry::log_create(conn, Some(authenticated.user_id), &member)?;
 
         Ok(clan)
     }
@@ -215,6 +253,14 @@ impl Clan {
             total_count,
             ClanPage { data: entries },
         ))
+    }
+
+    pub fn by_id(conn: &mut DbConnection, clan_id: Uuid) -> Result<Self, ApiError> {
+        let clan = clans::table
+            .filter(clans::id.eq(clan_id))
+            .select(Self::as_select())
+            .get_result::<Self>(conn)?;
+        Ok(clan)
     }
 
     pub fn update(

@@ -1,16 +1,11 @@
-use crate::app_data::db::DbConnection;
-use crate::aredl::levels::Level as AredlLevel;
-use crate::arepl::levels::Level as AreplLevel;
 use crate::error_handler::ApiError;
-use crate::schema::{aredl, arepl, users};
+use crate::schema::{levels, users};
 use crate::users::badges::UserBadge;
-use crate::users::User;
-use chrono::{DateTime, Utc};
-use diesel::dsl::now;
+use crate::users::{AccountStatus, User};
+use crate::{app_data::db::DbConnection, schema::records};
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;
 use utoipa::ToSchema;
-use uuid::Uuid;
 
 use diesel::prelude::*;
 #[derive(Serialize, Deserialize, AsChangeset, Debug, ToSchema)]
@@ -21,11 +16,12 @@ pub struct UserMeUpdate {
     /// Your new description.
     #[serde(default, with = "double_option")]
     pub description: Option<Option<String>>,
-    /// Your new country. Uses the ISO 3166-1 numeric country code. Has a 90-day cooldown.
+    /// Your country. Uses the ISO 3166-1 numeric country code. Can only be set once by the user themselves.
     #[serde(default, with = "double_option")]
     pub country: Option<Option<i32>>,
-    /// Your new ban level.
-    pub ban_level: Option<i32>,
+    /// Your new account status: normal, semi-unranked, or unranked.
+    #[schema(minimum = 0, maximum = 2)]
+    pub account_status: Option<AccountStatus>,
     /// Your new background level. Must be the GD level ID of a level you have beaten. Can be a classic or platformer level. If null, it will be reset to default (uses the hardest beaten level)
     #[serde(default, with = "double_option")]
     pub background_level: Option<Option<i32>>,
@@ -37,26 +33,39 @@ pub struct UserMeUpdate {
 impl User {
     pub fn update_me(
         conn: &mut DbConnection,
-        id: Uuid,
+        current_user: &User,
         user: &UserMeUpdate,
     ) -> Result<User, ApiError> {
-        let (current_ban_level, last_country_update): (i32, DateTime<Utc>) = users::table
-            .filter(users::id.eq(id))
-            .select((users::ban_level, users::last_country_update))
-            .first(conn)?;
+        let id = current_user.id;
 
-        if user.ban_level.is_some() && current_ban_level >= 3 {
+        if current_user.account_status == AccountStatus::Deleted {
+            return Err(ApiError::Forbidden("Deleted users cannot be edited."));
+        }
+
+        if user.account_status.is_some() && current_user.account_status >= AccountStatus::ListBanned
+        {
             return Err(ApiError::Forbidden("You have been banned from the list."));
         }
 
+        if user
+            .account_status
+            .is_some_and(|account_status| account_status > AccountStatus::Unranked)
+        {
+            return Err(ApiError::BadRequest(
+                "You can only set your account status to normal, semi-unranked, or unranked.",
+            ));
+        }
+
         if user.country.is_some() {
-            let next_allowed_change = last_country_update + chrono::Duration::days(90);
-            let current_time = Utc::now();
-            if current_time < next_allowed_change {
-                let remaining = next_allowed_change - current_time;
-                return Err(ApiError::BadRequest(format!(
-                    "You have recently changed your country, please wait {} days and {} hours before changing it again.",
-                    remaining.num_days(), remaining.num_hours() % 24)));
+            let country = users::table
+                .filter(users::id.eq(id))
+                .select(users::country)
+                .for_update()
+                .first::<Option<i32>>(conn)?;
+            if country.is_some() {
+                return Err(ApiError::BadRequest(
+                    "You can only set your country once. Please contact a staff member to change it.",
+                ));
             }
         }
 
@@ -82,23 +91,14 @@ impl User {
         }
 
         if let Some(Some(background_level)) = user.background_level {
-            let beaten_aredl_level: Option<AredlLevel> = aredl::records::table
-                .filter(aredl::records::submitted_by.eq(id))
-                .inner_join(aredl::levels::table.on(aredl::levels::id.eq(aredl::records::level_id)))
-                .filter(aredl::levels::level_id.eq(background_level))
-                .select(AredlLevel::as_select())
-                .get_result(conn)
-                .optional()?;
+            let beaten_level: i64 = records::table
+                .filter(records::submitted_by.eq(id))
+                .inner_join(levels::table)
+                .filter(levels::level_id.eq(background_level))
+                .count()
+                .get_result(conn)?;
 
-            let beaten_arepl_level: Option<AreplLevel> = arepl::records::table
-                .filter(arepl::records::submitted_by.eq(id))
-                .inner_join(arepl::levels::table.on(arepl::levels::id.eq(arepl::records::level_id)))
-                .filter(arepl::levels::level_id.eq(background_level))
-                .select(AreplLevel::as_select())
-                .get_result(conn)
-                .optional()?;
-
-            if beaten_aredl_level.is_none() && beaten_arepl_level.is_none() {
+            if beaten_level == 0 {
                 return Err(ApiError::BadRequest(
                     "You have not beaten the selected level.",
                 ));
@@ -113,13 +113,18 @@ impl User {
             }
         }
 
-        let result = diesel::update(users::table.filter(users::id.eq(id)))
-            .set((
-                user,
-                user.country.map(|_| users::last_country_update.eq(now)),
-            ))
-            .returning(User::as_select())
-            .get_result::<User>(conn)?;
+        let result = diesel::update(
+            users::table
+                .filter(users::id.eq(id))
+                .filter(users::account_status.ne(AccountStatus::Deleted)),
+        )
+        .set((
+            user,
+            user.account_status
+                .map(|status| users::preferred_account_status.eq(status)),
+        ))
+        .returning(User::as_select())
+        .get_result::<User>(conn)?;
         Ok(result)
     }
 }

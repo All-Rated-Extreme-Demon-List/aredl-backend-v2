@@ -1,3 +1,4 @@
+use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
 use crate::auth::permission;
 use crate::auth::Permission;
 use crate::error_handler::ApiError;
@@ -19,7 +20,7 @@ use diesel::prelude::*;
 #[diesel(table_name = roles)]
 pub struct Role {
     /// Internal ID of the role.
-    pub id: i32,
+    pub id: Uuid,
     /// Privilege level of the role. Refer to [API Overview](#overview) for more information.
     pub privilege_level: i32,
     /// Name of the role.
@@ -27,7 +28,7 @@ pub struct Role {
     /// Whether this role should be hidden from public listings and only used to grant permissions.
     pub hide: bool,
     /// Role whose permissions are inherited by this role.
-    pub inherits_from_role_id: Option<i32>,
+    pub inherits_from_role_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Insertable, AsChangeset, ToSchema)]
@@ -40,7 +41,7 @@ pub struct RoleCreate {
     /// Whether this role should be hidden from public listings and only used to grant permissions.
     pub hide: bool,
     /// Role whose permissions are inherited by this role.
-    pub inherits_from_role_id: Option<i32>,
+    pub inherits_from_role_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Insertable, AsChangeset, ToSchema)]
@@ -54,7 +55,7 @@ pub struct RoleUpdate {
     pub hide: Option<bool>,
     /// Role whose permissions are inherited by this role.
     #[serde(default, with = "double_option")]
-    pub inherits_from_role_id: Option<Option<i32>>,
+    pub inherits_from_role_id: Option<Option<Uuid>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
@@ -69,15 +70,72 @@ pub struct RoleResolved {
     pub permissions: Vec<String>,
 }
 
+impl Auditable for Role {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::Role;
+
+    fn entity_id(&self) -> Uuid {
+        self.id
+    }
+
+    fn entity_display(&self, _conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(self.role_desc.clone())
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct RoleUser {
+    pub role_id: Uuid,
+    pub user_id: Uuid,
+}
+
+impl Auditable for RoleUser {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::RoleUser;
+
+    fn entity_id(&self) -> Uuid {
+        self.user_id
+    }
+
+    fn parent_entity_id(&self) -> Option<Uuid> {
+        Some(self.role_id)
+    }
+
+    fn entity_display(&self, conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(users::table
+            .find(self.user_id)
+            .select(users::global_name)
+            .first(conn)?)
+    }
+
+    fn parent_display(&self, conn: &mut DbConnection) -> Result<Option<String>, ApiError> {
+        Ok(Some(
+            roles::table
+                .find(self.role_id)
+                .select(roles::role_desc)
+                .first(conn)?,
+        ))
+    }
+
+    // data is already stored in the id fields
+    fn ignored_fields() -> &'static [&'static str] {
+        &["role_id", "user_id"]
+    }
+}
+
 impl Role {
+    pub fn find_for_update(conn: &mut DbConnection, id: Uuid) -> Result<Self, ApiError> {
+        Ok(roles::table
+            .find(id)
+            .for_update()
+            .select(Self::as_select())
+            .first(conn)?)
+    }
+
     pub fn user_can_edit(
         conn: &mut DbConnection,
         authenticated: &Authenticated,
-        target_role_id: i32,
-    ) -> Result<(), ApiError> {
-        let target_role = roles::table
-            .filter(roles::id.eq(target_role_id))
-            .first::<Role>(conn)?;
+        target_role_id: Uuid,
+    ) -> Result<Self, ApiError> {
+        let target_role = Self::find_for_update(conn, target_role_id)?;
 
         authenticated
             .has_higher_privilege_than(conn, target_role.privilege_level)
@@ -86,7 +144,7 @@ impl Role {
                 ApiError::Forbidden("You do not have sufficient permissions to edit this role.")
             })?;
 
-        Ok(())
+        Ok(target_role)
     }
 
     pub fn create(
@@ -102,36 +160,45 @@ impl Role {
                     "You can not create a role with higher permissions than yourself.",
                 )
             })?;
-        let role = diesel::insert_into(roles::table)
-            .values(role)
-            .get_result(conn)?;
-        Ok(role)
+        conn.transaction(|conn| {
+            let role = diesel::insert_into(roles::table)
+                .values(role)
+                .get_result::<Self>(conn)?;
+            AuditLogEntry::log_create(conn, Some(authenticated.user_id), &role)?;
+            Ok(role)
+        })
     }
 
     pub fn update(
         conn: &mut DbConnection,
         authenticated: &Authenticated,
-        id: i32,
+        id: Uuid,
         role: RoleUpdate,
     ) -> Result<Self, ApiError> {
-        Self::user_can_edit(conn, authenticated, id)?;
-        let role = diesel::update(roles::table)
-            .filter(roles::id.eq(id))
-            .set(role)
-            .get_result(conn)?;
-        Ok(role)
+        conn.transaction(|conn| {
+            let before = Self::user_can_edit(conn, authenticated, id)?;
+            let after = diesel::update(roles::table)
+                .filter(roles::id.eq(id))
+                .set(role)
+                .get_result::<Self>(conn)?;
+            AuditLogEntry::log_update(conn, Some(authenticated.user_id), &before, &after)?;
+            Ok(after)
+        })
     }
 
     pub fn delete(
         conn: &mut DbConnection,
         authenticated: &Authenticated,
-        id: i32,
+        id: Uuid,
     ) -> Result<Self, ApiError> {
-        Self::user_can_edit(conn, authenticated, id)?;
-        let role = diesel::delete(roles::table)
-            .filter(roles::id.eq(id))
-            .get_result(conn)?;
-        Ok(role)
+        conn.transaction(|conn| {
+            Self::user_can_edit(conn, authenticated, id)?;
+            let role = diesel::delete(roles::table)
+                .filter(roles::id.eq(id))
+                .get_result::<Self>(conn)?;
+            AuditLogEntry::log_delete(conn, Some(authenticated.user_id), &role)?;
+            Ok(role)
+        })
     }
 }
 
@@ -149,12 +216,12 @@ impl RoleResolved {
         let role_ids = roles_by_id.keys().copied().collect::<Vec<_>>();
 
         let users_by_role = user_roles::table
-            .inner_join(users::table.on(users::id.eq(user_roles::user_id)))
+            .inner_join(users::table)
             .filter(user_roles::role_id.eq_any(&role_ids))
             .select((user_roles::role_id, BaseUser::as_select()))
             .order_by(user_roles::role_id.asc())
             .then_order_by(users::id.asc())
-            .load::<(i32, BaseUser)>(conn)?
+            .load::<(Uuid, BaseUser)>(conn)?
             .into_iter()
             .into_group_map();
 
@@ -163,7 +230,7 @@ impl RoleResolved {
             .select((role_permissions::role_id, role_permissions::permission))
             .order_by(role_permissions::role_id.asc())
             .then_order_by(role_permissions::permission.asc())
-            .load::<(i32, String)>(conn)?
+            .load::<(Uuid, String)>(conn)?
             .into_iter()
             .into_group_map();
 

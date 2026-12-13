@@ -1,33 +1,36 @@
 use crate::app_data::db::DbConnection;
+use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
 use crate::auth::{permission, Authenticated, Permission};
 use crate::clans::Clan;
 use crate::error_handler::ApiError;
+use crate::list::records::Record;
+use crate::list::submissions::SubmissionStatus;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::roles::Role;
 use crate::schema::{
-    aredl::submissions, arepl::submissions as plat_submissions, clan_members, clans, roles,
-    user_roles, users,
+    clan_members, clans, merge_logs, oauth_connected_accounts, oauth_requests, records, roles,
+    submissions, user_roles, users,
 };
-use crate::users::badges::UserBadge;
-use crate::{
-    aredl::submissions::SubmissionStatus,
-    arepl::submissions::SubmissionStatus as PlatSubmissionStatus,
-};
+use crate::users::badges::{UserBadge, UserBadgeResolved};
+use crate::users::id_resolver::UserIdentifier;
+use crate::users::{user_ilike_filter, AccountStatus};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::pg::Pg;
+use diesel::sql_types::VarChar;
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use diesel::prelude::*;
+
 #[derive(Queryable, Selectable, Debug)]
 #[diesel(table_name = users)]
-pub struct BaseUserWithBanLevel {
+pub struct BaseUserWithAccountStatus {
     pub id: Uuid,
     pub username: String,
     pub global_name: String,
-    pub ban_level: i32,
+    pub account_status: AccountStatus,
 }
 
 #[derive(Debug, Serialize, Deserialize, Queryable, Selectable, ToSchema, Clone)]
@@ -79,8 +82,10 @@ pub struct User {
     pub description: Option<String>,
     /// Country of the user. Uses the ISO 3166-1 numeric country code.
     pub country: Option<i32>,
-    /// Ban level of the user.
-    pub ban_level: i32,
+    /// Account status of the user.
+    pub account_status: AccountStatus,
+    /// Accounts status chosen by the user (i.e. unranked etc), used to restore status when a ban ends
+    pub preferred_account_status: AccountStatus,
     /// Discord avatar hash of the user. Updated on every login.
     pub discord_avatar: Option<String>,
     /// Discord avatar decoration asset of the user. Updated on every login.
@@ -115,6 +120,7 @@ pub struct UserUpdateOnLogin {
     pub username: String,
     pub discord_id: Option<String>,
     pub discord_avatar: Option<String>,
+    #[diesel(treat_none_as_null = true)]
     pub discord_avatar_decoration: Option<String>,
     pub last_discord_avatar_update: Option<NaiveDateTime>,
 }
@@ -130,7 +136,7 @@ pub struct UserResolved {
     /// Permissions scopes the user has.
     pub scopes: Vec<String>,
     /// All unlocked badges for the user.
-    pub badges: Vec<UserBadge>,
+    pub badges: Vec<UserBadgeResolved>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Insertable, AsChangeset, ToSchema)]
@@ -147,12 +153,6 @@ pub struct UserUpdate {
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct UserBanUpdate {
-    /// New ban level of the user.
-    pub ban_level: i32,
-}
-
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PlaceholderOptions {
     /// Username of the placeholder to create. Will also be used as the global name.
     pub username: String,
@@ -162,47 +162,13 @@ pub struct PlaceholderOptions {
 pub struct UserListQueryOptions {
     pub name_filter: Option<String>,
     pub placeholder: Option<bool>,
-    pub ban_level: Option<i32>,
+    pub account_status: Option<AccountStatus>,
 }
 
 #[derive(Serialize, Debug, ToSchema)]
 pub struct UserPage {
     /// List of found users
     pub data: Vec<User>,
-}
-
-// user filter that matches either by UUID, username, or discord_id
-pub fn user_filter<'a>(input: &'a String) -> users::BoxedQuery<'a, Pg> {
-    let mut q = users::table.into_boxed::<Pg>();
-    let uuid_candidate: String = input
-        .chars()
-        .filter(|c| c.is_ascii_hexdigit() || *c == '-')
-        .collect();
-
-    if let Ok(uuid) = Uuid::parse_str(&uuid_candidate) {
-        q = q.filter(users::id.eq(uuid));
-    } else {
-        let discord_candidate: String = input.chars().filter(char::is_ascii_digit).collect();
-        q = q.filter(
-            users::discord_id
-                .eq(Some(discord_candidate))
-                .or(users::username.eq(input)),
-        );
-    }
-
-    q
-}
-
-// user ilike filter that matches either by partial username or global_name or exact user_filter match
-pub fn user_ilike_filter<'a>(input: &'a String) -> users::BoxedQuery<'a, Pg> {
-    let mut q = users::table.into_boxed::<Pg>();
-    q = q.filter(
-        users::username
-            .ilike(input)
-            .or(users::global_name.ilike(input))
-            .or(users::id.eq_any(user_filter(input).select(users::id))),
-    );
-    q
 }
 
 impl BaseUser {
@@ -216,8 +182,8 @@ impl BaseUser {
         }
     }
 
-    pub fn from_base_user_with_ban_level(user: BaseUserWithBanLevel) -> Self {
-        if user.ban_level == 4 {
+    pub fn from_base_user_with_account_status(user: BaseUserWithAccountStatus) -> Self {
+        if user.account_status == AccountStatus::Redacted {
             BaseUser {
                 id: user.id,
                 username: "-".to_owned(),
@@ -251,36 +217,53 @@ impl ExtendedBaseUser {
 }
 
 impl User {
-    pub fn from_uuid(conn: &mut DbConnection, user_id: Uuid) -> Result<Self, ApiError> {
-        Ok(users::table
-            .filter(users::id.eq(user_id))
-            .select(User::as_select())
-            .first::<User>(conn)?)
+    pub fn find(
+        conn: &mut DbConnection,
+        identifier: impl Into<UserIdentifier>,
+    ) -> Result<Self, ApiError> {
+        Ok(identifier
+            .into()
+            .filter()
+            .select(Self::as_select())
+            .first(conn)?)
     }
 
-    pub fn from_str(conn: &mut DbConnection, user_id: &str) -> Result<Self, ApiError> {
-        match Uuid::parse_str(user_id) {
-            Ok(uuid) => Ok(Self::from_uuid(conn, uuid)?),
-            Err(_) => Ok(users::table
-                .filter(
-                    users::discord_id
-                        .eq(Some(user_id.to_owned()))
-                        .or(users::username.eq(user_id.to_owned())),
-                )
-                .select(User::as_select())
-                .first::<User>(conn)?),
+    /// tries to fallback merge logs if the given identifier can't be found in the current users table
+    pub fn find_with_merge_fallback(
+        conn: &mut DbConnection,
+        identifier: impl Into<UserIdentifier>,
+    ) -> Result<Self, ApiError> {
+        let uuid = match identifier.into() {
+            UserIdentifier::Uuid(uuid) => uuid,
+            identifier => return Self::find(conn, identifier),
+        };
+
+        if let Some(user) = users::table
+            .filter(users::id.eq(uuid))
+            .select(Self::as_select())
+            .first::<Self>(conn)
+            .optional()?
+        {
+            return Ok(user);
         }
+
+        Ok(merge_logs::table
+            .inner_join(users::table)
+            .filter(merge_logs::secondary_user.eq(uuid))
+            .order((merge_logs::merged_at.desc(), merge_logs::id.desc()))
+            .select(Self::as_select())
+            .first::<Self>(conn)?)
     }
 
     pub fn is_banned(user_id: Uuid, conn: &mut DbConnection) -> Result<bool, ApiError> {
         let user = users::table
             .filter(users::id.eq(user_id))
-            .select(users::ban_level)
-            .first::<i32>(conn)
+            .select(users::account_status)
+            .first::<AccountStatus>(conn)
             .optional()?;
 
         match user {
-            Some(ban_level) => Ok(ban_level >= 3),
+            Some(account_status) => Ok(account_status >= AccountStatus::ListBanned),
             None => Err(ApiError::NotFound("User not found")),
         }
     }
@@ -303,12 +286,16 @@ impl User {
                 })
                 .returning(Self::as_select())
                 .get_result::<Self>(conn)?;
+
+            AuditLogEntry::log_update(conn, Some(user.id), &user, &updated_user)?;
             Ok(updated_user)
         } else {
             let user = diesel::insert_into(users::table)
                 .values(&user_upsert)
                 .returning(Self::as_select())
                 .get_result::<Self>(conn)?;
+
+            AuditLogEntry::log_create(conn, Some(user.id), &user)?;
             Ok(user)
         }
     }
@@ -331,12 +318,12 @@ impl User {
             if let Some(placeholder) = options.placeholder {
                 q = q.filter(users::placeholder.eq(placeholder));
             }
-            if let Some(ban_level) = options.ban_level {
-                q = q.filter(users::ban_level.eq(ban_level));
+            if let Some(account_status) = options.account_status {
+                q = q.filter(users::account_status.eq(account_status));
             }
 
             if !has_permission {
-                q = q.filter(users::ban_level.eq(0));
+                q = q.filter(users::account_status.eq(AccountStatus::Normal));
             }
             q
         };
@@ -386,52 +373,91 @@ impl User {
         user_id: Uuid,
         user: &UserUpdate,
     ) -> Result<Self, ApiError> {
-        let updated_user = diesel::update(users::table.filter(users::id.eq(user_id)))
-            .set(user)
-            .returning(Self::as_select())
-            .get_result::<Self>(conn)?;
+        let updated_user = diesel::update(
+            users::table
+                .filter(users::id.eq(user_id))
+                .filter(users::account_status.ne(AccountStatus::Deleted)),
+        )
+        .set(user)
+        .returning(Self::as_select())
+        .get_result::<Self>(conn)?;
         Ok(updated_user)
     }
 
-    pub fn ban(
+    pub fn soft_delete(
         conn: &mut DbConnection,
-        authenticated: &Authenticated,
         user_id: Uuid,
-        ban_level: i32,
-    ) -> Result<User, ApiError> {
-        let user = diesel::update(users::table.filter(users::id.eq(user_id)))
-            .set(users::ban_level.eq(ban_level))
-            .returning(Self::as_select())
-            .get_result::<Self>(conn)?;
+        authenticated: &Authenticated,
+    ) -> Result<(), ApiError> {
+        conn.transaction(|conn| {
+            let before = users::table
+                .find(user_id)
+                .for_update()
+                .select(Self::as_select())
+                .first::<Self>(conn)?;
 
-        if ban_level >= 3 {
-            // Set user's pending classic submissions to `Denied`
-            diesel::update(
-                submissions::table
-                    .filter(submissions::submitted_by.eq(user_id))
-                    .filter(submissions::status.eq(SubmissionStatus::Pending)),
-            )
-            .set((
-                submissions::status.eq(SubmissionStatus::Denied),
-                submissions::reviewer_id.eq(Some(authenticated.user_id)),
-                submissions::reviewer_notes.eq("This submission has been automatically rejected because this player has been list banned."),
-            ))
-            .execute(conn)?;
+            if before.account_status == AccountStatus::Deleted {
+                return Ok(());
+            }
 
-            // Set user's pending platformer submissions to `Denied`
-            diesel::update(
-                plat_submissions::table
-                    .filter(plat_submissions::submitted_by.eq(user_id))
-                    .filter(plat_submissions::status.eq(PlatSubmissionStatus::Pending)),
+            // only delete non verifications records/submissions
+
+            let verification_submission_ids = records::table
+                .filter(records::submitted_by.eq(user_id))
+                .filter(records::is_verification.eq(true))
+                .select(records::submission_id)
+                .load::<Uuid>(conn)?;
+            let has_verifications = !verification_submission_ids.is_empty();
+
+            let deleted_records = diesel::delete(
+                records::table
+                    .filter(records::submitted_by.eq(user_id))
+                    .filter(records::is_verification.eq(false)),
             )
-            .set((
-                plat_submissions::status.eq(PlatSubmissionStatus::Denied),
-                plat_submissions::reviewer_id.eq(Some(authenticated.user_id)),
-                plat_submissions::reviewer_notes.eq("This submission has been automatically rejected because this player has been list banned."),
-            ))
-            .execute(conn)?;
-        }
-        Ok(user)
+                .returning(Record::as_select())
+                .get_results::<Record>(conn)?;
+            for record in &deleted_records {
+                AuditLogEntry::log_delete(conn, Some(authenticated.user_id), record)?;
+            }
+
+            diesel::update(submissions::table.filter(submissions::submitted_by.eq(user_id)))
+                .filter(submissions::id.ne_all(&verification_submission_ids))
+                .filter(submissions::status.ne(SubmissionStatus::Denied))
+                .set((
+                    submissions::status.eq(SubmissionStatus::Denied),
+                    submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                    submissions::claimed_via_queue.eq(false),
+                    submissions::reviewer_notes.eq("This submission has been automatically denied because this user has been deleted."),
+                ))
+                .execute(conn)?;
+
+            diesel::delete(oauth_connected_accounts::table.filter(oauth_connected_accounts::user_id.eq(user_id)))
+                .execute(conn)?;
+            diesel::delete(oauth_requests::table.filter(oauth_requests::user_id.eq(user_id)))
+                .execute(conn)?;
+
+            let deleted_user = diesel::update(users::table.find(user_id))
+                .set((
+                    (!before.placeholder || !has_verifications)
+                        .then_some(users::username.eq(diesel::dsl::sql::<VarChar>("DEFAULT"))),
+                    users::global_name.eq(if has_verifications { before.global_name.clone() } else { "Deleted User".to_owned() }),
+                    users::account_status.eq(if has_verifications { before.account_status } else { AccountStatus::Deleted }),
+                    users::placeholder.eq(before.placeholder || has_verifications),
+                    users::discord_id.eq(None::<String>),
+                    users::discord_avatar.eq(None::<String>),
+                    users::discord_avatar_decoration.eq(None::<String>),
+                    users::last_discord_avatar_update.eq(None::<NaiveDateTime>),
+                    users::description.eq(None::<String>),
+                    users::country.eq(None::<i32>),
+                    users::background_level.eq(None::<i32>),
+                    users::featured_badge_code.eq(None::<String>),
+                    users::access_valid_after.eq(Utc::now()),
+                ))
+                .returning(Self::as_select())
+                .get_result::<Self>(conn)?;
+            AuditLogEntry::log_update(conn, Some(authenticated.user_id), &before, &deleted_user)?;
+            Ok(())
+        })
     }
 }
 
@@ -445,39 +471,33 @@ impl From<User> for BaseUser {
     }
 }
 
+impl Auditable for User {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::User;
+
+    fn entity_id(&self) -> Uuid {
+        self.id
+    }
+
+    fn entity_display(&self, _conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(self.global_name.clone())
+    }
+}
+
 impl UserResolved {
-    pub fn from_uuid(
-        conn: &mut DbConnection,
-        uuid: Uuid,
-        authenticated: Option<&Authenticated>,
-    ) -> Result<Self, ApiError> {
-        let user = User::from_uuid(conn, uuid)?;
-        Self::from_user(conn, user, authenticated)
-    }
-
-    pub fn from_str(
-        conn: &mut DbConnection,
-        user_id: &str,
-        authenticated: Option<&Authenticated>,
-    ) -> Result<Self, ApiError> {
-        let user = User::from_str(conn, user_id)?;
-        Self::from_user(conn, user, authenticated)
-    }
-
     pub fn from_user(
         conn: &mut DbConnection,
         user: User,
         authenticated: Option<&Authenticated>,
     ) -> Result<Self, ApiError> {
         let clan = clans::table
-            .inner_join(clan_members::table.on(clans::id.eq(clan_members::clan_id)))
+            .inner_join(clan_members::table)
             .filter(clan_members::user_id.eq(user.id))
             .select(Clan::as_select())
             .first::<Clan>(conn)
             .optional()?;
 
         let mut roles = user_roles::table
-            .inner_join(roles::table.on(user_roles::role_id.eq(roles::id)))
+            .inner_join(roles::table)
             .filter(user_roles::user_id.eq(user.id))
             .select(Role::as_select())
             .load::<Role>(conn)?;

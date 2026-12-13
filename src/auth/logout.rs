@@ -15,14 +15,10 @@ use diesel::prelude::*;
 	summary = "[Auth]Logout",
 	description = "Log out all of the current user's sessions.",
     responses(
-        (status = 200)
+        (status = 200, body = String, content_type = "application/json"),
     ),
     tag = "Authentication",
-	security(
-		("access_token" = []),
-		("refresh_token" = []),
-		("api_key" = []),
-	)
+    security(("bearer_token" = []), ("refresh_token" = [])),
 )]
 #[post("")]
 pub async fn logout_all(
@@ -40,9 +36,7 @@ pub async fn logout_all(
         return Err(ApiError::Unauthorized("No token provided"));
     };
 
-    web::block(move || {
-        let conn = &mut db.connection()?;
-
+    db.run(move |conn| {
         let decoded_token_claims =
             token::decode_token(token, &data.jwt_decoding_key, &["access", "refresh"])?;
 
@@ -56,7 +50,7 @@ pub async fn logout_all(
 
         Ok::<(), ApiError>(())
     })
-    .await??;
+    .await?;
 
     Ok(HttpResponse::Ok().json("Logged out all sessions"))
 }

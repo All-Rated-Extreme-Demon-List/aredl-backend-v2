@@ -3,7 +3,7 @@ use crate::auth::oauth::OAuthProvider;
 use crate::auth::oauth::{exchange_oauth_code, OAuthCallbackQuery, OAuthRequestData};
 use crate::auth::OAuthOptions;
 use crate::auth::{Authenticated, UserAuth};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::get_secret;
 use crate::providers::ProvidersAppState;
 use crate::schema::oauth_connected_accounts;
@@ -20,11 +20,13 @@ use diesel::prelude::*;
 
 #[derive(Debug, Serialize, ToSchema)]
 struct PatreonLinkResponse {
+    /// The OAuth authorization URL to start the Patreon connect process
     authorize_url: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 struct PatreonLinkedResponse {
+    /// The Patreon user ID of the account that was connected
     provider_user_id: String,
 }
 
@@ -80,11 +82,13 @@ struct PatreonRelationshipData {
     summary = "[Auth]Link Patreon account",
     description = "Starts a Patreon OAuth flow to link the authenticated AREDL user to a Patreon account.",
     tag = "Authentication",
-    request_body = OAuthOptions,
+    request_body = Option<OAuthOptions>,
     responses(
-        (status = 200, body = PatreonLinkResponse)
+        (status = 200, body = PatreonLinkResponse),
+        (status = 400, description = "Invalid callback URL", body = ErrorResponse),
+        (status = 503, description = "Patreon integration is not configured", body = ErrorResponse)
     ),
-    security(("access_token" = []), ("api_key" = []))
+    security(("bearer_token" = [])),
 )]
 #[post("", wrap = "UserAuth::load()")]
 async fn patreon_link(
@@ -106,16 +110,17 @@ async fn patreon_link(
     let callback = options.callback.clone();
     let user_id = authenticated.user_id;
 
-    let authorize_url = web::block(move || {
-        OAuthRequestData::init_request(
-            &mut db.connection()?,
-            patreon_auth.user_oauth()?,
-            OAuthProvider::Patreon,
-            callback,
-            Some(user_id),
-        )
-    })
-    .await??;
+    let authorize_url = db
+        .run(move |conn| {
+            OAuthRequestData::init_request(
+                conn,
+                patreon_auth.user_oauth()?,
+                OAuthProvider::Patreon,
+                callback,
+                Some(user_id),
+            )
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(PatreonLinkResponse { authorize_url }))
 }
@@ -127,9 +132,22 @@ async fn patreon_link(
     tag = "Authentication",
     responses(
         (status = 200, body = PatreonLinkedResponse),
-        (status = 409, description = "Patreon account is already linked to another user"),
-        (status = 302)
-    )
+        (status = 400, description = "Invalid Patreon OAuth request", body = ErrorResponse),
+        (status = 409, description = "Patreon account is already linked to another user", body = ErrorResponse),
+        (status = 302, description = "Redirect to the callback URL if one was provided", headers(("Location" = String, description = "Callback URL with patreon=linked"))),
+        (status = 403, description = "This Patreon account is not an active member of the AREDL Patreon", body = ErrorResponse),
+        (status = 404, description = "OAuth request not found", body = ErrorResponse),
+        (status = 502, description = "Failed to exchange OAuth code or request/parse Patreon identity", body = ErrorResponse, examples(
+            ("token_exchange" = (value = json!({"message": "Failed to request token!"}))),
+            ("identity_request" = (value = json!({"message": "Failed to request Patreon identity (502 Bad Gateway): Bad Gateway"}))),
+            ("identity_response" = (value = json!({"message": "Failed to parse Patreon identity response: error decoding response body"})))
+        )),
+        (status = 503, description = "Patreon integration is not configured", body = ErrorResponse)
+    ),
+    params(
+        ("code" = String, Query, description = "The authorization code returned by the OAuth provider"),
+        ("state" = String, Query, description = "The state returned by the OAuth provider"),
+    ),
 )]
 #[get("/callback")]
 async fn patreon_callback(
@@ -144,15 +162,10 @@ async fn patreon_callback(
         .ok_or_else(|| ApiError::ServiceUnavailable("Patreon integration is not configured"))?;
 
     let state = query.state.clone();
-    let db_for_request = db.clone();
-    let request_data = web::block(move || {
-        OAuthRequestData::consume_request(
-            &mut db_for_request.connection()?,
-            OAuthProvider::Patreon,
-            &state,
-        )
-    })
-    .await??;
+
+    let request_data = db
+        .run(move |conn| OAuthRequestData::consume_request(conn, OAuthProvider::Patreon, &state))
+        .await?;
 
     let user_id = request_data
         .user_id
@@ -182,45 +195,42 @@ async fn patreon_callback(
 
     let provider_user_id_for_db = provider_user_id.clone();
     let provider_user_name_for_db = provider_user_name.clone();
-    let db_for_link = db.clone();
-    web::block(move || {
-        let conn = &mut db_for_link.connection()?;
-        conn.transaction(|conn| {
-            let existing_user_id = oauth_connected_accounts::table
+
+    db.transaction(move |conn| {
+        let existing_user_id = oauth_connected_accounts::table
+            .filter(oauth_connected_accounts::provider.eq(OAuthProvider::Patreon))
+            .filter(oauth_connected_accounts::provider_user_id.eq(&provider_user_id_for_db))
+            .select(oauth_connected_accounts::user_id)
+            .first::<uuid::Uuid>(conn)
+            .optional()?;
+
+        if existing_user_id.is_some_and(|existing_user_id| existing_user_id != user_id) {
+            return Err(ApiError::Conflict(
+                "This Patreon account is already linked to another user",
+            ));
+        }
+
+        diesel::delete(
+            oauth_connected_accounts::table
                 .filter(oauth_connected_accounts::provider.eq(OAuthProvider::Patreon))
-                .filter(oauth_connected_accounts::provider_user_id.eq(&provider_user_id_for_db))
-                .select(oauth_connected_accounts::user_id)
-                .first::<uuid::Uuid>(conn)
-                .optional()?;
+                .filter(oauth_connected_accounts::user_id.eq(user_id)),
+        )
+        .execute(conn)?;
 
-            if existing_user_id.is_some_and(|existing_user_id| existing_user_id != user_id) {
-                return Err(ApiError::Conflict(
-                    "This Patreon account is already linked to another user",
-                ));
-            }
-
-            diesel::delete(
-                oauth_connected_accounts::table
-                    .filter(oauth_connected_accounts::provider.eq(OAuthProvider::Patreon))
-                    .filter(oauth_connected_accounts::user_id.eq(user_id)),
-            )
+        diesel::insert_into(oauth_connected_accounts::table)
+            .values((
+                oauth_connected_accounts::user_id.eq(user_id),
+                oauth_connected_accounts::provider.eq(OAuthProvider::Patreon),
+                oauth_connected_accounts::provider_user_id.eq(provider_user_id_for_db),
+                oauth_connected_accounts::provider_user_name.eq(provider_user_name_for_db),
+            ))
             .execute(conn)?;
 
-            diesel::insert_into(oauth_connected_accounts::table)
-                .values((
-                    oauth_connected_accounts::user_id.eq(user_id),
-                    oauth_connected_accounts::provider.eq(OAuthProvider::Patreon),
-                    oauth_connected_accounts::provider_user_id.eq(provider_user_id_for_db),
-                    oauth_connected_accounts::provider_user_name.eq(provider_user_name_for_db),
-                ))
-                .execute(conn)?;
+        grant_patreon_plus(conn, user_id)?;
 
-            grant_patreon_plus(conn, user_id)?;
-
-            Ok::<_, ApiError>(())
-        })
+        Ok::<_, ApiError>(())
     })
-    .await??;
+    .await?;
 
     if let Some(callback) = request_data.callback {
         let mut callback_url = Url::parse(&callback)

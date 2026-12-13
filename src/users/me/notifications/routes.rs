@@ -12,22 +12,18 @@ use utoipa::OpenApi;
     description = "Get the list of notifications you've received",
     tag = "Users - Me",
     responses(
-        (status = 200, body = [Notification])
+        (status = 200, body = [Notification]),
     ),
-	security(
-		("access_token" = []),
-		("api_key" = []),
-	)
+    security(("bearer_token" = [])),
 )]
 #[get("", wrap = "UserAuth::load()")]
 async fn list(
     db: web::Data<Arc<DbAppState>>,
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
-    let result = web::block(move || {
-        Notification::find_all_me_notifications(&mut db.connection()?, authenticated.user_id)
-    })
-    .await??;
+    let result = db
+        .run(move |conn| Notification::find_all_me_notifications(conn, authenticated.user_id))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -37,23 +33,18 @@ async fn list(
     description = "Removes all your current notifications.",
     tag = "Users - Me",
     responses(
-        (status = 200)
+        (status = 204),
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-    )
+    security(("bearer_token" = [])),
 )]
 #[post("/clear", wrap = "UserAuth::load()")]
 async fn clear(
     db: web::Data<Arc<DbAppState>>,
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
-    web::block(move || {
-        Notification::clear_me_notifications(&mut db.connection()?, authenticated.user_id)
-    })
-    .await??;
-    Ok(HttpResponse::Ok().json(()))
+    db.run(move |conn| Notification::clear_me_notifications(conn, authenticated.user_id))
+        .await?;
+    Ok(HttpResponse::NoContent().finish())
 }
 
 #[derive(OpenApi)]

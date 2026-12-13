@@ -19,6 +19,10 @@ pub enum Permission {
     LevelUpdatesModify,
     /// Allows editing public or reviewer notes for a level
     LevelNotesModify,
+    /// Allows adding and removing tags on levels
+    LevelTagsModify,
+    /// Allows creating, editing, and deleting tags
+    TagModify,
     /// Allows editing existing records for a level
     RecordModify,
     /// Allows editing pack tiers
@@ -29,10 +33,12 @@ pub enum Permission {
     PlaceholderCreate,
     /// Allows editing user names, country, etc
     UserModify,
-    /// Allows banning a user (ban_level 3)
+    /// Allows banning a user (account_status 3)
     UserBan,
-    /// Allows redacting a user (ban_level 4)
+    /// Allows redacting a user (account_status 4)
     UserRedact,
+    /// Allows deleting a user (account_status 5)
+    UserDelete,
     /// Allows assigning roles below your highest role to users
     RoleAssign,
     /// Allows editing roles and permissions below your highest role
@@ -71,11 +77,15 @@ pub enum Permission {
     ExternalConnectionsManage,
     /// Allows editing weekly, monthly, event and bounty levels
     BountyManage,
+    /// Allows viewing the website audit log
+    ViewAuditLog,
+    /// Allows manually running scheduled actions
+    MaintenanceRun,
 }
 
 pub fn get_highest_role_privilege_level(conn: &mut DbConnection, user_id: Uuid) -> i32 {
     let privilege_level: Option<i32> = user_roles::table
-        .inner_join(roles::table.on(roles::id.eq(user_roles::role_id)))
+        .inner_join(roles::table)
         .filter(user_roles::user_id.eq(user_id))
         .select(max(roles::privilege_level))
         .first(conn)
@@ -89,14 +99,14 @@ pub fn get_user_permissions(
     exclude_hidden_roles: bool,
 ) -> Result<Vec<String>, ApiError> {
     let roles = user_roles::table
-        .inner_join(roles::table.on(roles::id.eq(user_roles::role_id)))
+        .inner_join(roles::table)
         .filter(user_roles::user_id.eq(user_id))
         .select((roles::id, roles::hide))
-        .load::<(i32, bool)>(conn)?
+        .load::<(Uuid, bool)>(conn)?
         .into_iter()
         .filter(|(_, hide)| !exclude_hidden_roles || !hide)
         .map(|(role_id, _)| role_id)
-        .collect::<Vec<i32>>();
+        .collect::<Vec<Uuid>>();
 
     let mut scopes = role_permissions_full::table
         .filter(role_permissions_full::role_id.eq_any(roles))

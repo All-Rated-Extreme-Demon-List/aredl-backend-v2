@@ -1,7 +1,7 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::Authenticated;
 use crate::auth::{Permission, UserAuth};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::users::merge::requests::{
     MergeRequest, MergeRequestPage, MergeRequestQueryOptions, MergeRequestUpsert,
@@ -30,21 +30,19 @@ pub struct MergeRequestOptions {
 		("id" = Uuid, Path, description = "Internal UUID of the merge request to find"),
 	),
     responses(
-        (status = 200, body = ResolvedMergeRequest)
+        (status = 200, body = ResolvedMergeRequest),
+        (status = 404, description = "Merge request not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[get("/{id}", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn find_one(
     db: web::Data<Arc<DbAppState>>,
     id: web::Path<Uuid>,
 ) -> Result<HttpResponse, ApiError> {
-    let result =
-        web::block(move || ResolvedMergeRequest::find_one(&mut db.connection()?, id.into_inner()))
-            .await??;
+    let result = db
+        .run(move |conn| ResolvedMergeRequest::find_one(conn, id.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -54,16 +52,15 @@ async fn find_one(
     description = "Paginated list of pending/denied merge requests",
     tag = "Users - Merges",
     params(
-		("page" = Option<i64>, Query, description = "The page of the merge requests to fetch"),
-		("per_page" = Option<i64>, Query, description = "The number of merge requests to fetch per page"),
+        ("claimed_filter" = Option<bool>, Query, description = "Filter merge requests to claimed/unclaimed requests"),
+        ("rejected_filter" = Option<bool>, Query, description = "Filter merge requests to rejected/pending requests"),
+        ("user_filter" = Option<String>, Query, description = "Filter merge requests involving a specific user (UUID, discord ID, or username)"),
+		PageQuery<20>,
 	),
     responses(
-        (status = 200, body = Paginated<ResolvedMergeRequest>)
+        (status = 200, body = Paginated<MergeRequestPage>),
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[get("", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn list(
@@ -71,34 +68,32 @@ async fn list(
     page_query: web::Query<PageQuery<20>>,
     options: web::Query<MergeRequestQueryOptions>,
 ) -> Result<HttpResponse, ApiError> {
-    let result = web::block(move || {
-        MergeRequestPage::find_all(
-            &mut db.connection()?,
-            page_query.into_inner(),
-            &options.into_inner(),
-        )
-    })
-    .await??;
+    let result = db
+        .run(move |conn| {
+            MergeRequestPage::find_all(conn, page_query.into_inner(), &options.into_inner())
+        })
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
 #[utoipa::path(
-    get,
+    post,
     summary = "[Staff]Claim merge request",
     description = "Finds the oldest unclaimed merge request, marks it as claimed and returns it.",
     tag = "Users - Merges",
     responses(
-        (status = 200, body = MergeRequest)
+        (status = 200, body = MergeRequest),
+        (status = 204, description = "There are no merge requests available to claim"),
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
-#[get("/claim", wrap = "UserAuth::require(Permission::MergeReview)")]
+#[post("/claim", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn claim(db: web::Data<Arc<DbAppState>>) -> Result<HttpResponse, ApiError> {
-    let result = web::block(move || MergeRequest::claim(&mut db.connection()?)).await??;
-    Ok(HttpResponse::Ok().json(result))
+    let result = db.transaction(MergeRequest::claim).await?;
+    Ok(match result {
+        Some(item) => HttpResponse::Ok().json(item),
+        None => HttpResponse::NoContent().finish(),
+    })
 }
 
 #[utoipa::path(
@@ -108,12 +103,19 @@ async fn claim(db: web::Data<Arc<DbAppState>>) -> Result<HttpResponse, ApiError>
     tag = "Users - Merges",
     request_body = MergeRequestOptions,
     responses(
-        (status = 200, body = MergeRequest)
+        (status = 200, body = MergeRequest),
+        (status = 403, description = "You have been banned from the list", body = ErrorResponse),
+        (status = 404, description = "Requesting or secondary user not found", body = ErrorResponse, examples(
+            ("requesting_user" = (value = json!({"message": "Not found"}))),
+            ("secondary_user" = (value = json!({"message": "The secondary user does not exist."})))
+        )),
+        (status = 409, description = "Secondary user is not a placeholder, or you already have a pending merge request", body = ErrorResponse, examples(
+            ("not_placeholder" = (value = json!({"message": "You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server."}))),
+            ("pending_request" = (value = json!({"message": "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."})))
+        )),
+        (status = 422, description = "You cannot merge your account with itself", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-    )
+    security(("bearer_token" = [])),
 )]
 #[post("", wrap = "UserAuth::load()")]
 async fn create(
@@ -123,20 +125,19 @@ async fn create(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&options));
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
+    let result = db
+        .run(move |conn| {
+            authenticated.ensure_not_banned(conn)?;
 
-        authenticated.ensure_not_banned(conn)?;
-
-        MergeRequest::upsert(
-            conn,
-            &MergeRequestUpsert {
-                primary_user: authenticated.user_id,
-                secondary_user: options.secondary_user,
-            },
-        )
-    })
-    .await??;
+            MergeRequest::upsert(
+                conn,
+                &MergeRequestUpsert {
+                    primary_user: authenticated.user_id,
+                    secondary_user: options.secondary_user,
+                },
+            )
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(result))
 }
@@ -150,21 +151,20 @@ async fn create(
 		("id" = Uuid, Path, description = "Internal UUID of the merge request to accept"),
 	),
     responses(
-        (status = 200, body = MergeRequest)
+        (status = 204),
+        (status = 404, description = "Merge request not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[post("/{id}/accept", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn accept(
     db: web::Data<Arc<DbAppState>>,
     id: web::Path<Uuid>,
 ) -> Result<HttpResponse, ApiError> {
-    web::block(move || MergeRequest::accept(&mut db.connection()?, id.into_inner())).await??;
+    db.transaction(move |conn| MergeRequest::accept(conn, id.into_inner()))
+        .await?;
 
-    Ok(HttpResponse::Ok().json(()))
+    Ok(HttpResponse::NoContent().finish())
 }
 
 #[utoipa::path(
@@ -176,20 +176,19 @@ async fn accept(
 		("id" = Uuid, Path, description = "Internal UUID of the merge request to reject"),
 	),
     responses(
-        (status = 200, body = MergeRequest)
+        (status = 200, body = MergeRequest),
+        (status = 404, description = "Merge request not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[post("/{id}/reject", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn reject(
     db: web::Data<Arc<DbAppState>>,
     id: web::Path<Uuid>,
 ) -> Result<HttpResponse, ApiError> {
-    let result =
-        web::block(move || MergeRequest::reject(&mut db.connection()?, id.into_inner())).await??;
+    let result = db
+        .transaction(move |conn| MergeRequest::reject(conn, id.into_inner()))
+        .await?;
 
     Ok(HttpResponse::Ok().json(result))
 }
@@ -203,20 +202,19 @@ async fn reject(
 		("id" = Uuid, Path, description = "Internal UUID of the merge request to unclaim"),
 	),
     responses(
-        (status = 200, body = MergeRequest)
+        (status = 200, body = MergeRequest),
+        (status = 404, description = "Merge request not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[post("/{id}/unclaim", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn unclaim(
     db: web::Data<Arc<DbAppState>>,
     id: web::Path<Uuid>,
 ) -> Result<HttpResponse, ApiError> {
-    let result =
-        web::block(move || MergeRequest::unclaim(&mut db.connection()?, id.into_inner())).await??;
+    let result = db
+        .run(move |conn| MergeRequest::unclaim(conn, id.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 

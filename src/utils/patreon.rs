@@ -1,30 +1,38 @@
 use crate::app_data::db::DbConnection;
-use crate::aredl::submissions::SubmissionStatus as AredlSubmissionStatus;
-use crate::arepl::submissions::SubmissionStatus as AreplSubmissionStatus;
+use crate::audit::AuditLogEntry;
 use crate::auth::Permission;
 use crate::error_handler::ApiError;
-use crate::schema::{aredl, arepl, role_permissions_full, user_roles};
+use crate::list::submissions::SubmissionStatus;
+use crate::roles::RoleUser;
+use crate::schema::{role_permissions_full, submissions, user_roles};
 use diesel::prelude::*;
 use uuid::Uuid;
 
 pub(crate) fn grant_patreon_plus(
     conn: &mut DbConnection,
     user_id: Uuid,
-) -> Result<(usize, usize), ApiError> {
-    let role_id = patreon_plus_role_id(conn)?;
+) -> Result<usize, ApiError> {
+    conn.transaction(|conn| {
+        let role_id = patreon_plus_role_id(conn)?;
 
-    diesel::insert_into(user_roles::table)
-        .values((
-            user_roles::role_id.eq(role_id),
-            user_roles::user_id.eq(user_id),
-        ))
-        .on_conflict_do_nothing()
-        .execute(conn)?;
+        let added = diesel::insert_into(user_roles::table)
+            .values((
+                user_roles::role_id.eq(role_id),
+                user_roles::user_id.eq(user_id),
+            ))
+            .on_conflict_do_nothing()
+            .returning(user_roles::user_id)
+            .get_results::<Uuid>(conn)?;
+        AuditLogEntry::log_membership_changes(conn, None, &[], &added, |user_id| RoleUser {
+            role_id,
+            user_id: *user_id,
+        })?;
 
-    set_users_submissions_to_priority(conn, &[user_id])
+        set_users_submissions_to_priority(conn, &[user_id])
+    })
 }
 
-pub(crate) fn patreon_plus_role_id(conn: &mut DbConnection) -> Result<i32, ApiError> {
+pub(crate) fn patreon_plus_role_id(conn: &mut DbConnection) -> Result<Uuid, ApiError> {
     Ok(role_permissions_full::table
         .select(role_permissions_full::role_id)
         .group_by(role_permissions_full::role_id)
@@ -33,34 +41,25 @@ pub(crate) fn patreon_plus_role_id(conn: &mut DbConnection) -> Result<i32, ApiEr
             diesel::dsl::max(role_permissions_full::permission)
                 .eq(Permission::SubmissionPriority.to_string()),
         )
-        .first::<i32>(conn)?)
+        .first::<Uuid>(conn)?)
 }
 
 pub(crate) fn set_users_submissions_to_priority(
     conn: &mut DbConnection,
     user_ids: &[Uuid],
-) -> Result<(usize, usize), ApiError> {
+) -> Result<usize, ApiError> {
     if user_ids.is_empty() {
-        return Ok((0, 0));
+        return Ok(0);
     }
 
-    let aredl_prioritized_count = diesel::update(
-        aredl::submissions::table
-            .filter(aredl::submissions::status.eq(AredlSubmissionStatus::Pending))
-            .filter(aredl::submissions::submitted_by.eq_any(user_ids))
-            .filter(aredl::submissions::priority.eq(false)),
+    let prioritized_count = diesel::update(
+        submissions::table
+            .filter(submissions::status.eq(SubmissionStatus::Pending))
+            .filter(submissions::submitted_by.eq_any(user_ids))
+            .filter(submissions::priority.eq(false)),
     )
-    .set(aredl::submissions::priority.eq(true))
+    .set(submissions::priority.eq(true))
     .execute(conn)?;
 
-    let arepl_prioritized_count = diesel::update(
-        arepl::submissions::table
-            .filter(arepl::submissions::status.eq(AreplSubmissionStatus::Pending))
-            .filter(arepl::submissions::submitted_by.eq_any(user_ids))
-            .filter(arepl::submissions::priority.eq(false)),
-    )
-    .set(arepl::submissions::priority.eq(true))
-    .execute(conn)?;
-
-    Ok((aredl_prioritized_count, arepl_prioritized_count))
+    Ok(prioritized_count)
 }

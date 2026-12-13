@@ -1,61 +1,45 @@
 use crate::app_data::db::DbAppState;
 use crate::error_handler::{ApiError, StartupError};
-use crate::get_secret;
+use crate::list::List;
 use crate::providers::ProvidersAppState;
 use crate::scheduled::{sleep_until_next, startup_schedule};
-use crate::schema::aredl;
-use crate::schema::arepl;
+use crate::schema::{last_gddl_update, levels};
+use crate::{create_client, get_secret};
 use chrono::Utc;
-use diesel::dsl::exists;
-use diesel::select;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use diesel::prelude::*;
+
+#[derive(Serialize, ToSchema)]
+pub struct LevelDataRefreshResult {
+    pub updated_levels: usize,
+}
+
 pub async fn start_level_data_refresher(
     db: Arc<DbAppState>,
     providers: Arc<ProvidersAppState>,
 ) -> Result<(), StartupError> {
     let schedule = startup_schedule("LEVEL_DATA_REFRESH_SCHEDULE")?;
-
-    let edel_sheet_id = get_secret("EDEL_SHEET_ID")?;
-    let nlw_sheet_id = get_secret("NLW_SHEET_ID")?;
-
-    let Some(google_auth) = providers.context.google_auth.clone() else {
+    if providers.context.google_auth.is_none() {
         tracing::warn!("Failed to refresh level data: Google OAuth is not configured");
         return Ok(());
-    };
-
+    }
     let db_clone = db.clone();
     task::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
-
-            tracing::info!("Refreshing level data");
-
-            let google_access_token = match google_auth.get_access_token(&db_clone).await {
-                Ok(token) => token,
-                Err(e) => {
-                    tracing::error!("Failed to get Google access token: {e}");
-                    continue;
-                }
-            };
-
-            if let Err(error) =
-                update_edel_data(&db_clone, &google_access_token, &edel_sheet_id).await
-            {
-                tracing::error!("Failed to refresh edel {error}");
+            if let Err(error) = refresh_edel(db_clone.clone(), providers.clone()).await {
+                tracing::error!("Failed to refresh EDEL: {error}");
             }
-
-            if let Err(error) =
-                update_nlw_data(&db_clone, &google_access_token, &nlw_sheet_id).await
-            {
-                tracing::error!("Failed to refresh nlw {error}");
+            if let Err(error) = refresh_nlw(db_clone.clone(), providers.clone()).await {
+                tracing::error!("Failed to refresh NLW: {error}");
             }
-
             sleep_until_next(&schedule).await;
         }
     });
@@ -70,29 +54,30 @@ pub async fn start_level_data_refresher(
 
             let one_day_ago = Utc::now() - chrono::Duration::days(1);
 
-            if let Ok(list) = db.connection().and_then(|mut conn| {
-                aredl::levels::table
-                    .left_join(
-                        aredl::last_gddl_update::table
-                            .on(aredl::last_gddl_update::id.eq(aredl::levels::id)),
-                    )
-                    .filter(
-                        aredl::last_gddl_update::updated_at
-                            .is_null()
-                            .or(aredl::last_gddl_update::updated_at.lt(one_day_ago)),
-                    )
-                    .select((
-                        aredl::levels::id,
-                        aredl::levels::level_id,
-                        aredl::levels::two_player,
-                    ))
-                    .load::<(Uuid, i32, bool)>(&mut conn)
-                    .map_err(ApiError::from)
-            }) {
-                for (id, level_id, two_p) in list {
+            if let Ok(levels_to_update) = db
+                .run(move |conn| {
+                    levels::table
+                        .left_join(last_gddl_update::table)
+                        .filter(
+                            last_gddl_update::updated_at
+                                .is_null()
+                                .or(last_gddl_update::updated_at.lt(one_day_ago)),
+                        )
+                        .select((
+                            levels::list_id,
+                            levels::id,
+                            levels::level_id,
+                            levels::two_player,
+                        ))
+                        .load::<(List, Uuid, i32, bool)>(conn)
+                        .map_err(ApiError::from)
+                })
+                .await
+            {
+                for (list, id, level_id, two_p) in levels_to_update {
                     tokio::time::sleep(Duration::from_secs(5)).await;
-                    if let Err(e) = aredl_update_gddl_data(&db, id, level_id, two_p).await {
-                        tracing::error!("AREDL GDDL {} failed: {}", level_id, e);
+                    if let Err(e) = update_gddl_data(db.clone(), id, list, level_id, two_p).await {
+                        tracing::error!("GDDL {} failed: {}", level_id, e);
                     }
                 }
             }
@@ -102,6 +87,40 @@ pub async fn start_level_data_refresher(
     });
 
     Ok(())
+}
+
+pub async fn refresh_edel(
+    db: Arc<DbAppState>,
+    providers: Arc<ProvidersAppState>,
+) -> Result<LevelDataRefreshResult, ApiError> {
+    let token = get_google_token(&db, &providers).await?;
+    let sheet_id = get_secret("EDEL_SHEET_ID").map_err(ApiError::InternalServerError)?;
+    let updated_levels = update_edel_data(db, &token, &sheet_id).await?;
+    Ok(LevelDataRefreshResult { updated_levels })
+}
+
+pub async fn refresh_nlw(
+    db: Arc<DbAppState>,
+    providers: Arc<ProvidersAppState>,
+) -> Result<LevelDataRefreshResult, ApiError> {
+    let token = get_google_token(&db, &providers).await?;
+    let sheet_id = get_secret("NLW_SHEET_ID").map_err(ApiError::InternalServerError)?;
+    let updated_levels = update_nlw_data(db, &token, &sheet_id).await?;
+    Ok(LevelDataRefreshResult { updated_levels })
+}
+
+pub async fn refresh_gddl(db: Arc<DbAppState>, list: List, id: Uuid) -> Result<(), ApiError> {
+    let (level_id, two_player) = db
+        .run(move |conn| {
+            levels::table
+                .filter(levels::id.eq(id))
+                .filter(levels::list_id.eq(list))
+                .select((levels::level_id, levels::two_player))
+                .first::<(i32, bool)>(conn)
+                .map_err(ApiError::from)
+        })
+        .await?;
+    update_gddl_data(db, id, list, level_id, two_player).await
 }
 
 #[derive(Deserialize)]
@@ -114,20 +133,35 @@ struct GDDLResponse {
     two_player_rating: Option<f64>,
 }
 
-async fn aredl_update_gddl_data(
-    db: &DbAppState,
+#[derive(AsChangeset, Identifiable)]
+#[diesel(treat_none_as_null = true)]
+#[diesel(table_name = levels)]
+struct EdelUpdate {
     id: Uuid,
+    edel_enjoyment: Option<f64>,
+    is_edel_pending: bool,
+}
+
+#[derive(AsChangeset, Identifiable)]
+#[diesel(treat_none_as_null = true)]
+#[diesel(table_name = levels)]
+struct NlwTierUpdate {
+    id: Uuid,
+    nlw_tier: Option<String>,
+}
+
+async fn update_gddl_data(
+    db: Arc<DbAppState>,
+    id: Uuid,
+    list: List,
     level_id: i32,
     two_player: bool,
 ) -> Result<(), ApiError> {
-    let url = format!("https://gdladder.com/api/level/{level_id}");
+    let url = format!("https://gdladder.com/api/levels/{level_id}");
 
-    let client = reqwest::Client::builder()
-        .user_agent("AredlBackend/2.0 (+https://api.aredl.net)")
-        .build()
-        .map_err(|e| {
-            ApiError::InternalServerError(format!("Failed to build HTTP client: {e:?}").as_str())
-        })?;
+    let client = create_client().map_err(|e| {
+        ApiError::InternalServerError(format!("Failed to build HTTP client: {e:?}").as_str())
+    })?;
 
     let response = client
         .get(&url)
@@ -148,34 +182,36 @@ async fn aredl_update_gddl_data(
         (_, _, _) => data.default_rating,
     };
 
-    let conn = &mut db.connection()?;
+    db.transaction(move |conn| {
+        diesel::update(levels::table)
+            .filter(levels::id.eq(id))
+            .set(levels::gddl_tier.eq(rating))
+            .execute(conn)?;
 
-    diesel::update(aredl::levels::table)
-        .filter(aredl::levels::id.eq(id))
-        .set(aredl::levels::gddl_tier.eq(rating))
-        .execute(conn)?;
+        diesel::insert_into(last_gddl_update::table)
+            .values((
+                last_gddl_update::list_id.eq(list),
+                last_gddl_update::id.eq(id),
+                last_gddl_update::updated_at.eq(Utc::now()),
+            ))
+            .on_conflict(last_gddl_update::id)
+            .do_update()
+            .set(last_gddl_update::updated_at.eq(Utc::now()))
+            .execute(conn)?;
 
-    diesel::insert_into(aredl::last_gddl_update::table)
-        .values((
-            aredl::last_gddl_update::id.eq(id),
-            aredl::last_gddl_update::updated_at.eq(Utc::now()),
-        ))
-        .on_conflict(aredl::last_gddl_update::id)
-        .do_update()
-        .set(aredl::last_gddl_update::updated_at.eq(Utc::now()))
-        .execute(conn)?;
-
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 async fn update_edel_data(
-    db: &DbAppState,
+    db: Arc<DbAppState>,
     access_token: &str,
     spreadsheet_id: &str,
-) -> Result<(), ApiError> {
+) -> Result<usize, ApiError> {
     let ids_result = read_spreadsheet(access_token, spreadsheet_id, "'IDS'!B:D").await?;
 
-    let data: Vec<(i32, f64, bool)> = ids_result
+    let data = ids_result
         .values
         .into_iter()
         .filter_map(|values| -> Option<(i32, f64, bool)> {
@@ -188,54 +224,60 @@ async fn update_edel_data(
                 pending.parse().unwrap_or(false),
             ))
         })
-        .collect();
+        .map(|(level_id, enjoyment, pending)| (level_id, (enjoyment, pending)))
+        .collect::<HashMap<_, _>>();
+    let level_ids = data.keys().copied().collect::<Vec<_>>();
 
-    let conn = &mut db.connection()?;
+    db.transaction(move |conn| {
+        let levels_to_update = levels::table
+            .filter(
+                levels::level_id
+                    .eq_any(&level_ids)
+                    .or(levels::edel_enjoyment
+                        .is_not_null()
+                        .or(levels::is_edel_pending.eq(true))),
+            )
+            .select((levels::id, levels::level_id))
+            .load::<(Uuid, i32)>(conn)?;
 
-    conn.transaction(|conn| {
-        for (level_id, enjoyment, pending) in &data {
-            let aredl_2p: bool = select(exists(
-                aredl::levels::table
-                    .filter(aredl::levels::level_id.eq(*level_id))
-                    .filter(aredl::levels::two_player.eq(true)),
-            ))
-            .get_result(conn)?;
-            diesel::update(aredl::levels::table)
-                .set((
-                    aredl::levels::edel_enjoyment.eq(*enjoyment),
-                    aredl::levels::is_edel_pending.eq(*pending),
-                ))
-                .filter(aredl::levels::level_id.eq(*level_id))
-                .filter(aredl::levels::two_player.eq(aredl_2p))
-                .execute(conn)?;
+        let levels_to_update_count = levels_to_update.len();
 
-            let arepl_2p: bool = select(exists(
-                arepl::levels::table
-                    .filter(arepl::levels::level_id.eq(*level_id))
-                    .filter(arepl::levels::two_player.eq(true)),
-            ))
-            .get_result(conn)?;
-            diesel::update(arepl::levels::table)
-                .set((
-                    arepl::levels::edel_enjoyment.eq(*enjoyment),
-                    arepl::levels::is_edel_pending.eq(*pending),
-                ))
-                .filter(arepl::levels::level_id.eq(*level_id))
-                .filter(arepl::levels::two_player.eq(arepl_2p))
+        let edel_updates = levels_to_update
+            .into_iter()
+            .map(|(id, level_id)| {
+                let (edel_enjoyment, is_edel_pending) = data
+                    .get(&level_id)
+                    .map_or((None, false), |(enjoyment, pending)| {
+                        (Some(*enjoyment), *pending)
+                    });
+
+                EdelUpdate {
+                    id,
+                    edel_enjoyment,
+                    is_edel_pending,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        if !edel_updates.is_empty() {
+            diesel::update(levels::table)
+                .set(&edel_updates)
                 .execute(conn)?;
         }
-        Ok(())
+
+        Ok(levels_to_update_count)
     })
+    .await
 }
 
 async fn update_nlw_data(
-    db: &DbAppState,
+    db: Arc<DbAppState>,
     access_token: &str,
     spreadsheet_id: &str,
-) -> Result<(), ApiError> {
+) -> Result<usize, ApiError> {
     let ids_result = read_spreadsheet(access_token, spreadsheet_id, "'IDS'!C:D").await?;
 
-    let data: Vec<(i32, String)> = ids_result
+    let data = ids_result
         .values
         .into_iter()
         .filter_map(|values| -> Option<(i32, String)> {
@@ -245,38 +287,37 @@ async fn update_nlw_data(
 
             Some((id.parse().ok()?, tier.clone()))
         })
-        .collect();
+        .collect::<HashMap<_, _>>();
+    let level_ids = data.keys().copied().collect::<Vec<_>>();
 
-    let conn = &mut db.connection()?;
+    db.transaction(move |conn| {
+        let levels_to_update = levels::table
+            .filter(
+                levels::level_id
+                    .eq_any(&level_ids)
+                    .or(levels::nlw_tier.is_not_null()),
+            )
+            .select((levels::id, levels::level_id))
+            .load::<(Uuid, i32)>(conn)?;
+        let levels_to_update_count = levels_to_update.len();
 
-    conn.transaction(|conn| {
-        for (level_id, tier) in &data {
-            let aredl_2p: bool = select(exists(
-                aredl::levels::table
-                    .filter(aredl::levels::level_id.eq(*level_id))
-                    .filter(aredl::levels::two_player.eq(true)),
-            ))
-            .get_result(conn)?;
-            diesel::update(aredl::levels::table)
-                .set(aredl::levels::nlw_tier.eq(tier))
-                .filter(aredl::levels::level_id.eq(*level_id))
-                .filter(aredl::levels::two_player.eq(aredl_2p))
-                .execute(conn)?;
+        let nlw_updates = levels_to_update
+            .into_iter()
+            .map(|(id, level_id)| NlwTierUpdate {
+                id,
+                nlw_tier: data.get(&level_id).cloned(),
+            })
+            .collect::<Vec<_>>();
 
-            let arepl_2p: bool = select(exists(
-                arepl::levels::table
-                    .filter(arepl::levels::level_id.eq(*level_id))
-                    .filter(arepl::levels::two_player.eq(true)),
-            ))
-            .get_result(conn)?;
-            diesel::update(arepl::levels::table)
-                .set(arepl::levels::nlw_tier.eq(tier))
-                .filter(arepl::levels::level_id.eq(*level_id))
-                .filter(arepl::levels::two_player.eq(arepl_2p))
+        if !nlw_updates.is_empty() {
+            diesel::update(levels::table)
+                .set(&nlw_updates)
                 .execute(conn)?;
         }
-        Ok(())
+
+        Ok(levels_to_update_count)
     })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -308,4 +349,16 @@ async fn read_spreadsheet(
     })?;
 
     Ok(sheet_values)
+}
+
+async fn get_google_token(
+    db: &DbAppState,
+    providers: &ProvidersAppState,
+) -> Result<String, ApiError> {
+    let auth = providers
+        .context
+        .google_auth
+        .as_ref()
+        .ok_or_else(|| ApiError::BadRequest("Google auth is not configured"))?;
+    auth.get_access_token(db).await
 }

@@ -1,5 +1,6 @@
 use crate::{
     app_data::db::DbConnection,
+    audit::{AuditEntityType, Auditable},
     auth::Authenticated,
     error_handler::ApiError,
     page_helper::{PageQuery, Paginated},
@@ -132,34 +133,53 @@ pub struct ShiftFilterQuery {
 
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct ShiftPage {
+    /// Resolved shifts for this page
     pub data: Vec<ResolvedShift>,
 }
 
 #[derive(Deserialize, ToSchema, AsChangeset, Debug)]
 #[diesel(table_name = shifts)]
 pub struct ShiftPatch {
+    /// UUID of the user this shift is assigned to.
     pub user_id: Option<Uuid>,
+    /// The current status of the shift.
     pub status: Option<ShiftStatus>,
+    /// The number of submissions that have been reviewed for this shift.
     pub completed_count: Option<i32>,
 }
 
-#[derive(Insertable, Serialize, Clone)]
+#[derive(Insertable, Serialize, Clone, ToSchema)]
 #[diesel(table_name = shifts)]
 pub struct ShiftInsert {
+    /// UUID of the user this shift is assigned to.
     pub user_id: Uuid,
+    /// The target number of submissions to review for this shift.
     pub target_count: i32,
+    /// The start time of the shift.
     pub start_at: DateTime<Utc>,
+    /// The end time of the shift.
     pub end_at: DateTime<Utc>,
 }
 
 #[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct ShiftCreate {
+    /// UUID of the user this shift is assigned to.
     pub user_id: Option<Uuid>,
+    /// The target number of submissions to review for this shift.
     pub target_count: i32,
+    /// How long this shift should last, in hours.
     pub length: i32,
 }
 
 impl Shift {
+    pub fn find_for_update(conn: &mut DbConnection, id: Uuid) -> Result<Self, ApiError> {
+        Ok(shifts::table
+            .find(id)
+            .for_update()
+            .select(Self::as_select())
+            .first(conn)?)
+    }
+
     pub fn create(
         conn: &mut DbConnection,
         new_shift: &ShiftCreate,
@@ -197,8 +217,33 @@ impl Shift {
     }
 }
 
-impl ResolvedShift {
-    pub fn from_data(shift_row: (Shift, ExtendedBaseUser)) -> Self {
+impl Auditable for Shift {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::Shift;
+
+    fn entity_id(&self) -> Uuid {
+        self.id
+    }
+
+    fn parent_entity_id(&self) -> Option<Uuid> {
+        Some(self.user_id)
+    }
+
+    fn entity_display(&self, _conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(self.start_at.to_rfc3339())
+    }
+
+    fn parent_display(&self, conn: &mut DbConnection) -> Result<Option<String>, ApiError> {
+        Ok(Some(
+            users::table
+                .find(self.user_id)
+                .select(users::global_name)
+                .first(conn)?,
+        ))
+    }
+}
+
+impl From<(Shift, ExtendedBaseUser)> for ResolvedShift {
+    fn from(shift_row: (Shift, ExtendedBaseUser)) -> Self {
         let (shift, user) = shift_row;
         Self {
             id: shift.id,
@@ -225,27 +270,19 @@ impl ShiftPage {
             .count()
             .get_result::<i64>(conn)?;
 
-        let shift_rows = shifts::table
-            .inner_join(users::table.on(shifts::user_id.eq(users::id)))
+        let data = shifts::table
+            .inner_join(users::table)
             .filter(shifts::user_id.eq(user_id))
             .order(shifts::start_at.desc())
             .limit(page_query.per_page())
             .offset(page_query.offset())
             .select((Shift::as_select(), ExtendedBaseUser::as_select()))
-            .load::<(Shift, ExtendedBaseUser)>(conn)?;
-
-        let resolved_shifts = shift_rows
+            .load::<(Shift, ExtendedBaseUser)>(conn)?
             .into_iter()
-            .map(ResolvedShift::from_data)
-            .collect::<Vec<_>>();
+            .map(ResolvedShift::from)
+            .collect();
 
-        Ok(Paginated::from_data(
-            page_query,
-            total,
-            ShiftPage {
-                data: resolved_shifts,
-            },
-        ))
+        Ok(Paginated::from_data(page_query, total, ShiftPage { data }))
     }
 
     pub fn find_all<const D: i64>(
@@ -266,25 +303,21 @@ impl ShiftPage {
 
         let total_count: i64 = build_filtered().count().get_result(conn)?;
 
-        let shift_rows: Vec<(Shift, ExtendedBaseUser)> = build_filtered()
-            .inner_join(users::table.on(shifts::user_id.eq(users::id)))
+        let data: Vec<ResolvedShift> = build_filtered()
+            .inner_join(users::table)
             .order(shifts::start_at.desc())
             .limit(page_query.per_page())
             .offset(page_query.offset())
             .select((Shift::as_select(), ExtendedBaseUser::as_select()))
-            .load(conn)?;
-
-        let resolved_shifts = shift_rows
+            .load::<(Shift, ExtendedBaseUser)>(conn)?
             .into_iter()
-            .map(ResolvedShift::from_data)
-            .collect::<Vec<_>>();
+            .map(ResolvedShift::from)
+            .collect();
 
         Ok(Paginated::from_data(
             page_query,
             total_count,
-            ShiftPage {
-                data: resolved_shifts,
-            },
+            ShiftPage { data },
         ))
     }
 }

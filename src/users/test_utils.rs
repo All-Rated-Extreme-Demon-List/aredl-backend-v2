@@ -1,10 +1,16 @@
 #[cfg(test)]
 use {
-    crate::app_data::db::DbAppState,
-    crate::auth::Permission,
-    crate::schema::{role_permissions, roles, user_roles, users},
-    crate::users::User,
-    chrono::{DateTime, Utc},
+    crate::{
+        app_data::db::DbAppState,
+        audit::{AuditAction, AuditEntityType, AuditLogEntry},
+        auth::Permission,
+        schema::{
+            audit_logs, oauth_connected_accounts, oauth_requests, records, role_permissions, roles,
+            user_roles, users,
+        },
+        users::{AccountStatus, User},
+    },
+    chrono::{NaiveDateTime, Utc},
     diesel::prelude::*,
     std::sync::Arc,
     uuid::Uuid,
@@ -45,7 +51,7 @@ pub async fn create_test_user_with_permissions(
         .expect("Failed to create fake user");
 
     if !permissions.is_empty() {
-        let role_id: i32 = diesel::insert_into(roles::table)
+        let role_id: Uuid = diesel::insert_into(roles::table)
             .values((
                 roles::privilege_level.eq(TEST_STAFF_ROLE_PRIVILEGE_LEVEL),
                 roles::role_desc.eq("Test Role"),
@@ -161,25 +167,31 @@ pub async fn set_test_user_country(db: &Arc<DbAppState>, user_id: Uuid, country:
 }
 
 #[cfg(test)]
-pub async fn set_test_user_ban_level(db: &Arc<DbAppState>, user_id: Uuid, ban_level: i32) {
-    diesel::update(users::table)
-        .filter(users::id.eq(user_id))
-        .set(users::ban_level.eq(ban_level))
-        .execute(&mut db.connection().unwrap())
-        .expect("Failed to set user ban level");
-}
-
-#[cfg(test)]
-pub async fn set_test_user_last_country_update(
+pub async fn set_test_user_account_status(
     db: &Arc<DbAppState>,
     user_id: Uuid,
-    last_country_update: DateTime<Utc>,
+    account_status: AccountStatus,
 ) {
     diesel::update(users::table)
         .filter(users::id.eq(user_id))
-        .set(users::last_country_update.eq(last_country_update))
+        .set(users::account_status.eq(account_status))
         .execute(&mut db.connection().unwrap())
-        .expect("Failed to set user last country update");
+        .expect("Failed to set user account status");
+}
+
+#[cfg(test)]
+pub fn set_test_user_preferred_account_status(
+    db: &Arc<DbAppState>,
+    user_id: Uuid,
+    account_status: AccountStatus,
+) {
+    diesel::update(users::table.find(user_id))
+        .set((
+            users::account_status.eq(account_status),
+            users::preferred_account_status.eq(account_status),
+        ))
+        .execute(&mut db.connection().unwrap())
+        .expect("Failed to set test user's preferred account status");
 }
 
 #[cfg(test)]
@@ -211,4 +223,73 @@ pub fn get_test_user(db: &Arc<DbAppState>, user_id: Uuid) -> User {
         .select(User::as_select())
         .first::<User>(&mut db.connection().unwrap())
         .expect("Failed to read test user")
+}
+
+#[cfg(test)]
+pub fn set_test_user_discord_profile(db: &Arc<DbAppState>, user_id: Uuid) {
+    diesel::update(users::table.find(user_id))
+        .set((
+            users::discord_id.eq("123456789012345678"),
+            users::discord_avatar.eq("avatar_hash"),
+            users::discord_avatar_decoration.eq("decoration_asset"),
+            users::last_discord_avatar_update.eq(Utc::now().naive_utc()),
+            users::description.eq("Personal profile"),
+        ))
+        .execute(&mut db.connection().unwrap())
+        .expect("Failed to set test Discord profile");
+}
+
+#[cfg(test)]
+pub struct TestUserDataState {
+    pub record_count: i64,
+    pub connected_account_count: i64,
+    pub oauth_request_count: i64,
+    pub last_discord_avatar_update: Option<NaiveDateTime>,
+}
+
+#[cfg(test)]
+pub fn get_test_user_data_state(db: &Arc<DbAppState>, user_id: Uuid) -> TestUserDataState {
+    let conn = &mut db.connection().unwrap();
+    let record_count: i64 = records::table
+        .filter(records::submitted_by.eq(user_id))
+        .count()
+        .get_result(conn)
+        .expect("Failed to count user records");
+    let connected_account_count = oauth_connected_accounts::table
+        .filter(oauth_connected_accounts::user_id.eq(user_id))
+        .count()
+        .get_result(conn)
+        .expect("Failed to count connected accounts");
+    let oauth_request_count = oauth_requests::table
+        .filter(oauth_requests::user_id.eq(user_id))
+        .count()
+        .get_result(conn)
+        .expect("Failed to count OAuth requests");
+    let last_discord_avatar_update = users::table
+        .find(user_id)
+        .select(users::last_discord_avatar_update)
+        .first(conn)
+        .expect("Failed to read avatar update time");
+    TestUserDataState {
+        record_count,
+        connected_account_count,
+        oauth_request_count,
+        last_discord_avatar_update,
+    }
+}
+
+#[cfg(test)]
+pub fn latest_audit_entry_for_user(
+    db: &Arc<DbAppState>,
+    user_id: Uuid,
+    action: AuditAction,
+) -> AuditLogEntry {
+    audit_logs::table
+        .filter(audit_logs::entity_id.eq(user_id))
+        .filter(audit_logs::entity_type.eq(AuditEntityType::User))
+        .filter(audit_logs::action_type.eq(action))
+        .order(audit_logs::timestamp.desc())
+        .select(AuditLogEntry::as_select())
+        .first(&mut db.connection().expect("Failed to get DB connection"))
+        .expect("Expected audit entry for user")
 }

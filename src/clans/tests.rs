@@ -1,8 +1,12 @@
 #[cfg(test)]
 use {
     crate::{
+        audit::AuditAction,
         auth::{create_test_token, Permission},
-        clans::test_utils::{count_test_clan_members, create_test_clan, create_test_clan_member},
+        clans::test_utils::{
+            count_test_clan_members, create_test_clan, create_test_clan_member,
+            latest_audit_entry_for_clan,
+        },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::create_test_user,
     },
@@ -25,11 +29,22 @@ async fn create_and_join() {
         .set_json(&payload)
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
+    assert_eq!(resp.status(), actix_http::StatusCode::CREATED);
     let clan: serde_json::Value = read_body_json(resp).await;
     let clan_id = Uuid::parse_str(clan["id"].as_str().unwrap()).unwrap();
     let count = count_test_clan_members(&db, clan_id, user_id);
     assert_eq!(count, 1);
+
+    let audit = latest_audit_entry_for_clan(&db, clan_id, AuditAction::Create);
+    assert_eq!(audit.entity_id, clan_id);
+    assert_eq!(audit.entity_display, "[TC] Test Clan");
+    assert!(audit.before.is_none());
+    if let Some(after) = audit.after {
+        assert_eq!(after["global_name"].as_str().unwrap(), "Test Clan");
+        assert_eq!(after["tag"].as_str().unwrap(), "TC");
+    } else {
+        panic!("No after snapshot found for clan");
+    }
 }
 
 #[actix_web::test]
@@ -66,7 +81,19 @@ async fn create_empty_clan() {
         .set_json(&payload)
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success());
+    assert_eq!(resp.status(), actix_http::StatusCode::CREATED);
+
+    let body: serde_json::Value = read_body_json(resp).await;
+    let clan_id = Uuid::parse_str(body["id"].as_str().unwrap()).unwrap();
+
+    let audit = latest_audit_entry_for_clan(&db, clan_id, AuditAction::Create);
+    assert_eq!(audit.entity_id, clan_id);
+    if let Some(after) = audit.after {
+        assert_eq!(after["global_name"].as_str().unwrap(), "Empty Clan");
+        assert_eq!(after["tag"].as_str().unwrap(), "EC");
+    } else {
+        panic!("No after snapshot found for clan");
+    }
 }
 
 #[actix_web::test]
@@ -87,6 +114,21 @@ async fn update_clan() {
     assert!(resp.status().is_success());
     let clan: serde_json::Value = read_body_json(resp).await;
     assert_eq!(clan["global_name"], "Updated");
+
+    let audit = latest_audit_entry_for_clan(&db, clan_id, AuditAction::Update);
+    assert_eq!(audit.entity_id, clan_id);
+    assert_eq!(
+        audit.entity_display,
+        format!(
+            "[{}] Updated",
+            clan["tag"].as_str().expect("Expected clan tag")
+        )
+    );
+    if let Some(after) = audit.after {
+        assert_eq!(after["global_name"].as_str().unwrap(), "Updated");
+    } else {
+        panic!("No after snapshot found for clan");
+    }
 }
 
 #[actix_web::test]
@@ -103,6 +145,22 @@ async fn delete_clan() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
+    let deleted_clan: serde_json::Value = read_body_json(resp).await;
+
+    let audit = latest_audit_entry_for_clan(&db, clan_id, AuditAction::Delete);
+    assert_eq!(audit.entity_id, clan_id);
+    assert_eq!(audit.before, Some(deleted_clan.clone()));
+    assert!(audit.after.is_none());
+    assert_eq!(
+        audit.entity_display,
+        format!(
+            "[{}] {}",
+            deleted_clan["tag"].as_str().expect("Expected clan tag"),
+            deleted_clan["global_name"]
+                .as_str()
+                .expect("Expected clan name"),
+        )
+    );
 }
 
 #[actix_web::test]

@@ -1,14 +1,35 @@
-use actix_web::error::BlockingError;
+use actix_web::error::{BlockingError, JsonPayloadError};
 use actix_web::http::StatusCode;
-use actix_web::{Error as ActixError, HttpResponse, ResponseError};
+use actix_web::web::{FormConfig, JsonConfig, PathConfig, QueryConfig, ServiceConfig};
+use actix_web::{Error as ActixError, HttpRequest, HttpResponse, ResponseError};
 use diesel::result::DatabaseErrorKind;
 use diesel::result::Error as DieselError;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::error::Error as StdError;
 use std::fmt;
 use std::fmt::{Display, Formatter};
 use url::ParseError;
+use utoipa::ToSchema;
+
+pub fn configure_extractor_errors(config: &mut ServiceConfig) {
+    config
+        .app_data(JsonConfig::default().error_handler(|error, request| {
+            if matches!(error, JsonPayloadError::ContentType) {
+                ApiError::UnsupportedMediaType(error).into()
+            } else {
+                extractor_error(error, request)
+            }
+        }))
+        .app_data(QueryConfig::default().error_handler(extractor_error))
+        .app_data(FormConfig::default().error_handler(extractor_error))
+        .app_data(PathConfig::default().error_handler(|error, _| {
+            ApiError::BadRequest(error.source().unwrap_or(&error)).into()
+        }));
+}
+
+fn extractor_error(error: impl Into<ActixError>, _: &HttpRequest) -> ActixError {
+    ApiError::from(error.into()).into()
+}
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -97,6 +118,12 @@ impl From<ConfigError> for StartupError {
 pub struct ApiError {
     pub error_status_code: u16,
     pub error_message: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErrorResponse {
+    /// Error message. Server errors return "Internal server error".
+    pub message: String,
 }
 
 impl ApiError {
@@ -236,7 +263,7 @@ impl From<ActixError> for ApiError {
     fn from(error: ActixError) -> Self {
         let response_error = error.as_response_error();
         ApiError {
-            error_status_code: response_error.status_code().as_u16(),
+            error_status_code: response_error.error_response().status().as_u16(),
             error_message: error.to_string(),
         }
     }
@@ -256,6 +283,8 @@ impl ResponseError for ApiError {
             "Internal server error".to_owned()
         };
 
-        HttpResponse::build(status_code).json(json!({"message": error_message}))
+        HttpResponse::build(status_code).json(ErrorResponse {
+            message: error_message,
+        })
     }
 }

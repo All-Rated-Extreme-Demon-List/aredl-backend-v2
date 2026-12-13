@@ -1,8 +1,9 @@
 use crate::app_data::db::DbAppState;
+use crate::audit::AuditLogEntry;
 use crate::auth::{Authenticated, Permission, UserAuth};
 use crate::cache_control::CacheController;
 use crate::clans::{members, Clan, ClanCreate, ClanListQueryOptions, ClanPage, ClanUpdate};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::clan_members;
 use actix_web::{delete, get, patch, post, web, HttpResponse};
@@ -19,12 +20,11 @@ use diesel::prelude::*;
     description = "Get paginated list of clans",
     tag = "Clans",
     params(
-        ("page" = Option<i64>, Query, description = "The page of the clans list to fetch"),
-        ("per_page" = Option<i64>, Query, description = "The number of clans to fetch per page"),
+        PageQuery<100>,
         ("name_filter" = Option<String>, Query, description = "The search filter to apply. Uses the SQL LIKE operator syntax."),
     ),
     responses(
-        (status = 200, body = Paginated<ClanPage>)
+        (status = 200, body = Paginated<ClanPage>),
     ),
 )]
 #[get("", wrap = "CacheController::public_with_max_age(180)")]
@@ -33,14 +33,9 @@ async fn list(
     page_query: web::Query<PageQuery<100>>,
     options: web::Query<ClanListQueryOptions>,
 ) -> Result<HttpResponse, ApiError> {
-    let result = web::block(move || {
-        Clan::find(
-            &mut db.connection()?,
-            &options.into_inner(),
-            page_query.into_inner(),
-        )
-    })
-    .await??;
+    let result = db
+        .run(move |conn| Clan::find(conn, &options.into_inner(), page_query.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -51,12 +46,15 @@ async fn list(
     tag = "Clans",
     request_body = ClanCreate,
     responses(
-        (status = 200, body = Clan)
+        (status = 201, body = Clan),
+        (status = 409, description = "You are already in a clan", body = ErrorResponse),
+        (status = 422, description = "Clan name, tag or description is too long", body = ErrorResponse, examples(
+            ("name_too_long" = (value = json!({"message": "The clan name can at most be 100 characters long."}))),
+            ("tag_too_long" = (value = json!({"message": "The clan tag can at most be 5 characters long."}))),
+            ("description_too_long" = (value = json!({"message": "The clan description can at most be 300 characters long."})))
+        ))
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-    )
+    security(("bearer_token" = [])),
 )]
 #[post("", wrap = "UserAuth::load()")]
 async fn create_and_join(
@@ -66,11 +64,14 @@ async fn create_and_join(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&clan));
-    let result = web::block(move || {
-        Clan::create_and_join(&mut db.connection()?, &clan.into_inner(), &authenticated)
-    })
-    .await??;
-    Ok(HttpResponse::Ok().json(result))
+    let result = db
+        .transaction(move |conn| {
+            let clan = Clan::create_and_join(conn, &clan.into_inner(), &authenticated)?;
+            AuditLogEntry::log_create(conn, Some(authenticated.user_id), &clan)?;
+            Ok::<_, ApiError>(clan)
+        })
+        .await?;
+    Ok(HttpResponse::Created().json(result))
 }
 
 #[utoipa::path(
@@ -80,23 +81,31 @@ async fn create_and_join(
     tag = "Clans",
     request_body = ClanCreate,
     responses(
-        (status = 200, body = Clan)
+        (status = 201, body = Clan),
+        (status = 422, description = "Clan name, tag or description is too long", body = ErrorResponse, examples(
+            ("name_too_long" = (value = json!({"message": "The clan name can at most be 100 characters long."}))),
+            ("tag_too_long" = (value = json!({"message": "The clan tag can at most be 5 characters long."}))),
+            ("description_too_long" = (value = json!({"message": "The clan description can at most be 300 characters long."})))
+        ))
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-    )
+    security(("bearer_token" = ["ClanModify"])),
 )]
 #[post("/placeholder", wrap = "UserAuth::require(Permission::ClanModify)")]
 async fn create_empty(
     db: web::Data<Arc<DbAppState>>,
     clan: web::Json<ClanCreate>,
     root_span: RootSpan,
+    authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&clan));
-    let result =
-        web::block(move || Clan::create_empty(&mut db.connection()?, &clan.into_inner())).await??;
-    Ok(HttpResponse::Ok().json(result))
+    let result = db
+        .transaction(move |conn| {
+            let clan = Clan::create_empty(conn, &clan.into_inner())?;
+            AuditLogEntry::log_create(conn, Some(authenticated.user_id), &clan)?;
+            Ok::<_, ApiError>(clan)
+        })
+        .await?;
+    Ok(HttpResponse::Created().json(result))
 }
 
 #[utoipa::path(
@@ -109,14 +118,16 @@ async fn create_empty(
     ),
     request_body = ClanUpdate,
     responses(
-        (status = 200, body = Clan)
+        (status = 200, body = Clan),
+        (status = 403, description = "Clan owner role or ClanModify permission required", body = ErrorResponse),
+        (status = 404, description = "Clan not found", body = ErrorResponse),
+        (status = 422, description = "Clan name, tag or description is too long", body = ErrorResponse, examples(
+            ("name_too_long" = (value = json!({"message": "The clan name can at most be 100 characters long."}))),
+            ("tag_too_long" = (value = json!({"message": "The clan tag can at most be 5 characters long."}))),
+            ("description_too_long" = (value = json!({"message": "The clan description can at most be 300 characters long."})))
+        ))
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-		("clan_id" = ["ClanModify"]),
-		("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = []), ("bearer_token" = ["ClanModify"])),
 )]
 #[patch("/{id}", wrap = "UserAuth::load()")]
 async fn update(
@@ -128,12 +139,17 @@ async fn update(
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&clan));
     let clan_id = id.into_inner();
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
-        authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
-        Clan::update(conn, clan_id, &clan.into_inner())
-    })
-    .await??;
+    let result = db
+        .transaction(move |conn| {
+            authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
+            let old_clan = Clan::by_id(conn, clan_id)?;
+            let new_clan = Clan::update(conn, clan_id, &clan.into_inner())?;
+
+            AuditLogEntry::log_update(conn, Some(authenticated.user_id), &old_clan, &new_clan)?;
+
+            Ok::<_, ApiError>(new_clan)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(result))
 }
@@ -147,14 +163,14 @@ async fn update(
         ("id" = Uuid, description = "The internal UUID of the clan")
     ),
     responses(
-        (status = 200, body = Clan)
+        (status = 200, body = Clan),
+        (status = 403, description = "Clan owner role or ClanModify permission required; non-staff owners cannot delete a clan with other members", body = ErrorResponse, examples(
+            ("clan_permission" = (value = json!({"message": "You do not have the required permission to perform this action"}))),
+            ("remaining_members" = (value = json!({"message": "You cannot delete a clan unless you're the only member left in it."})))
+        )),
+        (status = 404, description = "Clan not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-		("clan_id" = ["ClanModify"]),
-		("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = []), ("bearer_token" = ["ClanModify"])),
 )]
 #[delete("/{id}", wrap = "UserAuth::load()")]
 async fn delete(
@@ -163,25 +179,29 @@ async fn delete(
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
     let clan_id = id.into_inner();
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
+    let result = db
+        .transaction(move |conn| {
+            authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
+            let has_staff_permission =
+                authenticated.has_permission(conn, Permission::ClanModify)?;
 
-        authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
-        let has_staff_permission = authenticated.has_permission(conn, Permission::ClanModify)?;
+            let members_count: i64 = clan_members::table
+                .filter(clan_members::clan_id.eq(clan_id))
+                .select(count_star())
+                .first(conn)?;
+            if members_count > 1 && !has_staff_permission {
+                return Err(ApiError::Forbidden(
+                    "You cannot delete a clan unless you're the only member left in it.",
+                ));
+            }
 
-        let members_count: i64 = clan_members::table
-            .filter(clan_members::clan_id.eq(clan_id))
-            .select(count_star())
-            .first(conn)?;
-        if members_count > 1 && !has_staff_permission {
-            return Err(ApiError::Forbidden(
-                "You cannot delete a clan unless you're the only member left in it.",
-            ));
-        }
+            let deleted_clan = Clan::delete(conn, clan_id)?;
 
-        Clan::delete(conn, clan_id)
-    })
-    .await??;
+            AuditLogEntry::log_delete(conn, Some(authenticated.user_id), &deleted_clan)?;
+
+            Ok::<_, ApiError>(deleted_clan)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(result))
 }

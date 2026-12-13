@@ -1,23 +1,30 @@
 #[cfg(test)]
 use {
     crate::{
-        aredl::levels::test_utils::{
-            create_test_level as create_test_aredl_level,
-            create_test_level_with_record as create_test_aredl_level_with_record,
-            get_test_level as get_test_aredl_level,
-        },
-        arepl::levels::test_utils::{
-            create_test_level_with_record, get_test_level as get_test_arepl_level,
-        },
+        audit::AuditAction,
         auth::create_test_token,
-        test_utils::init_test_app,
-        users::test_utils::{
-            create_test_user, set_test_user_background_level, set_test_user_ban_level,
-            set_test_user_last_country_update,
+        list::{
+            levels::test_utils::{
+                create_test_level as create_test_aredl_level,
+                create_test_level_with_record as create_test_aredl_level_with_record,
+                create_test_level_with_record_for_list, get_test_level as get_test_aredl_level,
+                get_test_level as get_test_arepl_level,
+            },
+            List,
+        },
+        test_utils::{assert_error_response, init_test_app},
+        users::{
+            bans::test_utils::create_test_ban,
+            test_utils::{
+                create_test_user, latest_audit_entry_for_user, set_test_user_account_status,
+                set_test_user_background_level,
+            },
+            AccountStatus,
         },
     },
+    actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
-    serde_json::json,
+    serde_json::{json, Value},
 };
 
 #[actix_web::test]
@@ -50,7 +57,7 @@ async fn update_authenticated_user() {
     let update_payload = json!({
         "global_name": "Updated Name",
         "description": "Updated description",
-        "ban_level": 1,
+        "account_status": 1,
         "country": 10
     });
 
@@ -67,7 +74,7 @@ async fn update_authenticated_user() {
 
     assert_eq!(updated_user["global_name"], "Updated Name");
     assert_eq!(updated_user["description"], "Updated description");
-    assert_eq!(updated_user["ban_level"], 1);
+    assert_eq!(updated_user["account_status"], 1);
     assert_eq!(updated_user["country"], 10);
 
     let req = test::TestRequest::get()
@@ -81,8 +88,18 @@ async fn update_authenticated_user() {
     let user: serde_json::Value = read_body_json(resp).await;
     assert_eq!(user["global_name"], "Updated Name");
     assert_eq!(user["description"], "Updated description");
-    assert_eq!(user["ban_level"], 1);
+    assert_eq!(user["account_status"], 1);
     assert_eq!(user["country"], 10);
+
+    let audit_log = latest_audit_entry_for_user(&db, user_id, AuditAction::Update);
+
+    assert_eq!(audit_log.actor_id, Some(user_id));
+    assert_eq!(
+        audit_log
+            .after
+            .expect("Expected after snapshot in audit log for user update")["global_name"],
+        "Updated Name"
+    );
 }
 
 #[actix_web::test]
@@ -134,10 +151,10 @@ async fn update_authenticated_user_banned() {
     let user_token =
         create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    set_test_user_ban_level(&db, user_id, 3).await;
+    set_test_user_account_status(&db, user_id, AccountStatus::ListBanned).await;
 
     let update_payload = json!({
-        "ban_level": 1
+        "account_status": 1
     });
 
     let req = test::TestRequest::patch()
@@ -151,26 +168,33 @@ async fn update_authenticated_user_banned() {
 }
 
 #[actix_web::test]
-async fn update_authenticated_user_country_cooldown() {
+async fn update_authenticated_user_country_can_only_be_set_once() {
     let (app, db, auth, _) = init_test_app().await;
     let (user_id, _) = create_test_user(&db, None).await;
     let user_token =
         create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    set_test_user_last_country_update(&db, user_id, chrono::Utc::now()).await;
-
-    let update_payload = json!({
-        "country": 10
-    });
+    let req = test::TestRequest::patch()
+        .uri("/users/@me")
+        .insert_header(("Authorization", format!("Bearer {user_token}")))
+        .set_json(json!({ "country": 840 }))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let updated_user: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(updated_user["country"], 840);
 
     let req = test::TestRequest::patch()
         .uri("/users/@me")
         .insert_header(("Authorization", format!("Bearer {user_token}")))
-        .set_json(&update_payload)
+        .set_json(json!({ "country": 124 }))
         .to_request();
-
     let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status().as_u16(), 400);
+    assert_error_response!(
+        resp,
+        StatusCode::BAD_REQUEST,
+        Some("You can only set your country once. Please contact a staff member to change it.")
+    );
 }
 
 #[actix_web::test]
@@ -204,7 +228,8 @@ async fn update_background_level_arepl() {
     let token =
         create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    let (level_uuid, _) = create_test_level_with_record(&db, user_id).await;
+    let (level_uuid, _) =
+        create_test_level_with_record_for_list(&db, List::Platformer, user_id).await;
 
     let level_id = get_test_arepl_level(&db, level_uuid).await.level_id;
 
@@ -341,4 +366,25 @@ async fn cannot_feature_locked_badge() {
 
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status().as_u16(), 400);
+}
+
+#[actix_web::test]
+async fn get_own_bans_hides_staff_notes() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (user, _) = create_test_user(&db, None).await;
+    let (other, _) = create_test_user(&db, None).await;
+    let ban_id = create_test_ban(&db, user, AccountStatus::ListBanned);
+    create_test_ban(&db, other, AccountStatus::ListBanned);
+    let token = create_test_token(user, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::get()
+        .uri("/users/@me/bans")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bans: Vec<Value> = read_body_json(response).await;
+    assert_eq!(bans.len(), 1);
+    assert_eq!(bans[0]["id"], ban_id.to_string());
+    assert!(bans[0].get("staff_notes").is_none());
 }

@@ -1,10 +1,11 @@
 use crate::{
     app_data::db::DbConnection,
+    audit::AuditLogEntry,
     auth::Authenticated,
     error_handler::ApiError,
     roles::ReviewerVisibility,
     schema::{recurrent_shifts, shifts, users},
-    shifts::{ShiftInsert, Weekday},
+    shifts::{Shift, ShiftInsert, Weekday},
     users::BaseUser,
 };
 use chrono::{DateTime, NaiveDate, TimeZone as _, Utc};
@@ -71,7 +72,7 @@ pub struct RecurringShiftInsert {
     pub weekday: Weekday,
     /// The start time of the shift on the assigned day.
     pub start_hour: i32,
-    /// How long this shift should last
+    /// How long this shift should last, in hours.
     pub duration: i32,
     /// The timezone this shift is in, as an IANA timezone string (e.g., "America/New_York").
     pub timezone: String,
@@ -79,28 +80,20 @@ pub struct RecurringShiftInsert {
     pub target_count: i32,
 }
 
-#[derive(Serialize, Deserialize, Debug, ToSchema)]
-pub struct SelfRecurringShiftInsert {
-    /// The day of the week this shift is assigned at.
-    pub weekday: Weekday,
-    /// The start time of the shift on the assigned day.
-    pub start_hour: i32,
-    /// The timezone this user is in, as an IANA timezone string (e.g., "America/New_York").
-    pub timezone: String,
-    /// How long this shift should last, in hours.
-    pub duration: i32,
-    /// The target number of submissions to review for this shift.
-    pub target_count: i32,
-}
-
 #[derive(Deserialize, ToSchema, AsChangeset, Debug)]
 #[diesel(table_name = recurrent_shifts)]
 pub struct RecurringShiftPatch {
+    /// UUID of the user to assign a regular shift to.
     pub user_id: Option<Uuid>,
+    /// The day of the week this shift is assigned at.
     pub weekday: Option<Weekday>,
+    /// The target number of submissions to review for this shift.
     pub target_count: Option<i32>,
+    /// The start time of the shift on the assigned day.
     pub start_hour: Option<i32>,
+    /// How long this shift should last, in hours.
     pub duration: Option<i32>,
+    /// The timezone this shift is in, as an IANA timezone string (e.g., "America/New_York").
     pub timezone: Option<String>,
 }
 
@@ -111,8 +104,9 @@ pub fn parse_timezone(timezone: &str) -> Result<Tz, ApiError> {
         )
     })
 }
-impl ResolvedRecurringShift {
-    pub fn from_data(recurring_shift_row: (RecurringShift, BaseUser)) -> Self {
+
+impl From<(RecurringShift, BaseUser)> for ResolvedRecurringShift {
+    fn from(recurring_shift_row: (RecurringShift, BaseUser)) -> Self {
         let (recurring_shift, user) = recurring_shift_row;
         Self {
             id: recurring_shift.id,
@@ -126,24 +120,24 @@ impl ResolvedRecurringShift {
             updated_at: recurring_shift.updated_at,
         }
     }
+}
 
+impl ResolvedRecurringShift {
     pub fn find_all_for_user(
         conn: &mut DbConnection,
         authenticated: &Authenticated,
     ) -> Result<Vec<Self>, ApiError> {
-        let result_rows = recurrent_shifts::table
-            .inner_join(users::table.on(recurrent_shifts::user_id.eq(users::id)))
+        let mut result: Vec<Self> = recurrent_shifts::table
+            .inner_join(users::table)
             .order((
                 recurrent_shifts::weekday.asc(),
                 recurrent_shifts::start_hour.asc(),
             ))
             .select((RecurringShift::as_select(), BaseUser::as_select()))
-            .load::<(RecurringShift, BaseUser)>(conn)?;
-
-        let mut result = result_rows
+            .load::<(RecurringShift, BaseUser)>(conn)?
             .into_iter()
-            .map(ResolvedRecurringShift::from_data)
-            .collect::<Vec<_>>();
+            .map(Self::from)
+            .collect();
 
         let visibility = ReviewerVisibility::new(conn, authenticated)?;
 
@@ -236,10 +230,14 @@ impl RecurringShift {
                     end_at,
                 };
 
-                new_shifts.push(new.clone());
-                diesel::insert_into(shifts::table)
-                    .values(&new)
-                    .execute(conn)?;
+                conn.transaction(|conn| {
+                    let created = diesel::insert_into(shifts::table)
+                        .values(&new)
+                        .returning(Shift::as_select())
+                        .get_result::<Shift>(conn)?;
+                    AuditLogEntry::log_create(conn, None, &created)
+                })?;
+                new_shifts.push(new);
             }
         }
 

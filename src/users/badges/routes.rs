@@ -1,13 +1,16 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, Permission, UserAuth};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::users::User;
 use actix_web::{delete, get, patch, post, web, HttpResponse};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;
 
-use super::{UserBadge, UserBadgeGrant};
+use super::{
+    UserBadge, UserBadgeGrant, UserBadgeProgressResolved, UserBadgeRecord, UserBadgeResolved,
+    UserBadgeWithProgress,
+};
 
 #[utoipa::path(
     get,
@@ -18,43 +21,65 @@ use super::{UserBadge, UserBadgeGrant};
         ("id" = String, description = "The internal UUID, username or discord ID of the user")
     ),
     responses(
-        (status = 200, body = [UserBadge])
+        (status = 200, body = [UserBadgeResolved]),
+        (status = 404, description = "User not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["UserModify"]),
-        ("api_key" = ["UserModify"]),
-    )
 )]
 #[get("")]
 async fn find_all(
     db: web::Data<Arc<DbAppState>>,
     user_id: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
-    let badges = web::block(move || {
-        let conn = &mut db.connection()?;
-        let user = User::from_str(conn, &user_id.into_inner())?;
-        UserBadge::find_all(conn, user.id)
-    })
-    .await??;
+    let badges = db
+        .run(move |conn| {
+            let user = User::find(conn, user_id.as_str())?;
+            UserBadge::find_all(conn, user.id)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(badges))
 }
 
 #[utoipa::path(
-    post,
-    summary = "[Staff]Synchronize user badges",
-    description = "Recalculate newly unlocked badges for a user.",
+    get,
+    summary = "Get user badge progress",
+    description = "Get the user's progress for all available badges.",
     tag = "Users - Badges",
     params(
         ("id" = String, description = "The internal UUID, username or discord ID of the user")
     ),
     responses(
-        (status = 200, body = [UserBadge])
+        (status = 200, body = UserBadgeProgressResolved),
+        (status = 404, description = "User not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["UserModify"]),
-        ("api_key" = ["UserModify"]),
-    )
+)]
+#[get("/progress")]
+async fn progress(
+    db: web::Data<Arc<DbAppState>>,
+    id: web::Path<String>,
+) -> Result<HttpResponse, ApiError> {
+    let progress = db
+        .run(move |conn| {
+            let user = User::find(conn, id.as_str())?;
+            UserBadgeProgressResolved::find(conn, user.id)
+        })
+        .await?;
+    Ok(HttpResponse::Ok().json(progress))
+}
+
+#[utoipa::path(
+    post,
+    summary = "[Staff]Synchronize user badges",
+    description = "Recalculate unlocked badges for a user.",
+    tag = "Users - Badges",
+    params(
+        ("id" = String, description = "The internal UUID, username or discord ID of the user")
+    ),
+    responses(
+        (status = 200, body = [UserBadgeResolved]),
+        (status = 404, description = "User not found", body = ErrorResponse)
+    ),
+    security(("bearer_token" = ["UserModify"])),
 )]
 #[post("/sync", wrap = "UserAuth::require(Permission::UserModify)")]
 async fn sync(
@@ -62,14 +87,14 @@ async fn sync(
     id: web::Path<String>,
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
-    let badges = web::block(move || {
-        let conn = &mut db.connection()?;
-        let user_id = User::from_str(conn, id.into_inner().as_str())?.id;
-        authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
-        UserBadge::update_user_badges(conn, user_id)?;
-        UserBadge::find_all(conn, user_id)
-    })
-    .await??;
+    let badges = db
+        .transaction(move |conn| {
+            let user_id = User::find(conn, id.as_str())?.id;
+            authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
+            UserBadge::update_user_badges(conn, user_id)?;
+            UserBadge::find_all(conn, user_id)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(badges))
 }
@@ -84,12 +109,11 @@ async fn sync(
     ),
     request_body = UserBadgeGrant,
     responses(
-        (status = 200, body = [UserBadge])
+        (status = 200, body = [UserBadgeResolved]),
+        (status = 400, description = "Unknown badge code or invalid level/record UUID", body = ErrorResponse),
+        (status = 404, description = "User not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["UserModify"]),
-        ("api_key" = ["UserModify"]),
-    )
+    security(("bearer_token" = ["UserModify"])),
 )]
 #[patch("", wrap = "UserAuth::require(Permission::UserModify)")]
 async fn grant(
@@ -100,14 +124,14 @@ async fn grant(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&badge));
-    let badges = web::block(move || {
-        let conn = &mut db.connection()?;
-        let user_id = User::from_str(conn, id.into_inner().as_str())?.id;
-        authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
-        let badges = UserBadge::grant(conn, user_id, badge.into_inner())?;
-        Ok::<_, ApiError>(badges)
-    })
-    .await??;
+    let badges = db
+        .run(move |conn| {
+            let user_id = User::find(conn, id.as_str())?.id;
+            authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
+            let badges = UserBadge::grant(conn, user_id, badge.into_inner())?;
+            Ok::<_, ApiError>(badges)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(badges))
 }
@@ -122,12 +146,11 @@ async fn grant(
     ),
     request_body = [String],
     responses(
-        (status = 200, body = [UserBadge])
+        (status = 200, body = [UserBadgeResolved]),
+        (status = 400, description = "Unknown badge code", body = ErrorResponse),
+        (status = 404, description = "User not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["UserModify"]),
-        ("api_key" = ["UserModify"]),
-    )
+    security(("bearer_token" = ["UserModify"])),
 )]
 #[delete("", wrap = "UserAuth::require(Permission::UserModify)")]
 async fn remove(
@@ -138,14 +161,14 @@ async fn remove(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&badge_codes));
-    let badges = web::block(move || {
-        let conn = &mut db.connection()?;
-        let user_id = User::from_str(conn, id.into_inner().as_str())?.id;
-        authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
-        let badges = UserBadge::remove_all(conn, user_id, badge_codes.into_inner())?;
-        Ok::<_, ApiError>(badges)
-    })
-    .await??;
+    let badges = db
+        .run(move |conn| {
+            let user_id = User::find(conn, id.as_str())?.id;
+            authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
+            let badges = UserBadge::remove_all(conn, user_id, badge_codes.into_inner())?;
+            Ok::<_, ApiError>(badges)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(badges))
 }
@@ -157,12 +180,16 @@ async fn remove(
     ),
     components(
         schemas(
-            UserBadge,
+            UserBadgeResolved,
+            UserBadgeRecord,
             UserBadgeGrant,
+            UserBadgeProgressResolved,
+            UserBadgeWithProgress,
         )
     ),
     paths(
         find_all,
+        progress,
         sync,
         grant,
         remove,
@@ -174,6 +201,7 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
     config.service(
         web::scope("/{id}/badges")
             .service(find_all)
+            .service(progress)
             .service(sync)
             .service(grant)
             .service(remove),

@@ -1,6 +1,6 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, Permission, UserAuth};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::users::BaseUser;
 use actix_web::{delete, patch, post, web, HttpResponse};
 use std::sync::Arc;
@@ -14,36 +14,30 @@ use uuid::Uuid;
     description = "Set all the users of a role",
     tag = "Roles",
     params(
-        ("id" = i32, description = "Internal role ID")
+        ("id" = Uuid, description = "Internal role UUID")
     ),
     request_body = [Uuid],
     responses(
-        (status = 200, body = [BaseUser])
+        (status = 200, body = [BaseUser]),
+        (status = 403, description = "You do not have sufficient privilege to edit this role", body = ErrorResponse, examples(
+            ("role_privilege" = (value = json!({"message": "You do not have sufficient permissions to edit this role."})))
+        )),
+        (status = 404, description = "Role not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["RoleAssign"]),
-        ("api_key" = ["RoleAssign"]),
-    ),
-
+    security(("bearer_token" = ["RoleAssign"])),
 )]
 #[post("", wrap = "UserAuth::require(Permission::RoleAssign)")]
 async fn set(
     db: web::Data<Arc<DbAppState>>,
-    id: web::Path<i32>,
+    id: web::Path<Uuid>,
     authenticated: Authenticated,
     users: web::Json<Vec<Uuid>>,
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&users));
-    let users = web::block(move || {
-        BaseUser::role_set_all(
-            &mut db.connection()?,
-            *id,
-            authenticated,
-            users.into_inner(),
-        )
-    })
-    .await??;
+    let users = db
+        .run(move |conn| BaseUser::role_set_all(conn, *id, authenticated, users.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(users))
 }
 
@@ -53,36 +47,30 @@ async fn set(
     description = "Assign this role to the given users",
     tag = "Roles",
     params(
-        ("id" = i32, description = "Internal role ID")
+        ("id" = Uuid, description = "Internal role UUID")
     ),
     request_body = [Uuid],
     responses(
-        (status = 200, body = [BaseUser])
+        (status = 200, body = [BaseUser]),
+        (status = 403, description = "You do not have sufficient privilege to edit this role", body = ErrorResponse, examples(
+            ("role_privilege" = (value = json!({"message": "You do not have sufficient permissions to edit this role."})))
+        )),
+        (status = 404, description = "Role not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["RoleAssign"]),
-        ("api_key" = ["RoleAssign"]),
-    ),
-
+    security(("bearer_token" = ["RoleAssign"])),
 )]
 #[patch("", wrap = "UserAuth::require(Permission::RoleAssign)")]
 async fn add(
     db: web::Data<Arc<DbAppState>>,
-    id: web::Path<i32>,
+    id: web::Path<Uuid>,
     authenticated: Authenticated,
     users: web::Json<Vec<Uuid>>,
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&users));
-    let users = web::block(move || {
-        BaseUser::role_add_all(
-            &mut db.connection()?,
-            *id,
-            authenticated,
-            users.into_inner(),
-        )
-    })
-    .await??;
+    let users = db
+        .run(move |conn| BaseUser::role_add_all(conn, *id, authenticated, users.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(users))
 }
 
@@ -92,37 +80,31 @@ async fn add(
     description = "Removes this role from the given users",
     tag = "Roles",
     params(
-        ("id" = i32, description = "Internal role ID")
+        ("id" = Uuid, description = "Internal role UUID")
     ),
     request_body = [Uuid],
     responses(
-        (status = 200, body = [BaseUser])
+        (status = 200, body = [BaseUser]),
+        (status = 403, description = "You do not have sufficient privilege to edit this role", body = ErrorResponse, examples(
+            ("role_privilege" = (value = json!({"message": "You do not have sufficient permissions to edit this role."})))
+        )),
+        (status = 404, description = "Role not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = ["RoleAssign"]),
-        ("api_key" = ["RoleAssign"]),
-    ),
-
+    security(("bearer_token" = ["RoleAssign"])),
 )]
 #[delete("", wrap = "UserAuth::require(Permission::RoleAssign)")]
 async fn delete(
     db: web::Data<Arc<DbAppState>>,
-    id: web::Path<i32>,
+    id: web::Path<Uuid>,
     authenticated: Authenticated,
 
     users: web::Json<Vec<Uuid>>,
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&users));
-    let users = web::block(move || {
-        BaseUser::role_delete_all(
-            &mut db.connection()?,
-            *id,
-            authenticated,
-            users.into_inner(),
-        )
-    })
-    .await??;
+    let users = db
+        .run(move |conn| BaseUser::role_delete_all(conn, *id, authenticated, users.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(users))
 }
 

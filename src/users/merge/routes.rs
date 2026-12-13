@@ -1,11 +1,10 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Permission, UserAuth};
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::users::merge::requests;
 use crate::users::merge::MergeLogPage;
 use crate::users::merge::{merge_users, MergeLog};
-use crate::users::User;
 use actix_web::web;
 use actix_web::{get, post, HttpResponse, Result};
 use serde::{Deserialize, Serialize};
@@ -30,12 +29,10 @@ pub struct DirectMergeOptions {
     tag = "Users - Merges",
     request_body = DirectMergeOptions,
     responses(
-        (status = 200, body = User)
+        (status = 422, description = "Primary or secondary user does not exist, or a user is being merged with themselves", body = ErrorResponse),
+        (status = 204),
     ),
-    security(
-        ("access_token" = ["DirectMerge"]),
-        ("api_key" = ["DirectMerge"]),
-    )
+    security(("bearer_token" = ["DirectMerge"])),
 )]
 #[post("", wrap = "UserAuth::require(Permission::DirectMerge)")]
 async fn direct_merge(
@@ -44,15 +41,9 @@ async fn direct_merge(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&options));
-    web::block(move || {
-        merge_users(
-            &mut db.connection()?,
-            options.primary_user,
-            options.secondary_user,
-        )
-    })
-    .await??;
-    Ok(HttpResponse::Ok().json(()))
+    db.transaction(move |conn| merge_users(conn, options.primary_user, options.secondary_user))
+        .await?;
+    Ok(HttpResponse::NoContent().finish())
 }
 
 #[utoipa::path(
@@ -61,25 +52,21 @@ async fn direct_merge(
     description = "Paginated logs of merged users",
     tag = "Users - Merges",
     params(
-		("page" = Option<i64>, Query, description = "The page of the merge logs to fetch"),
-		("per_page" = Option<i64>, Query, description = "The number of merge logs to fetch per page"),
+		PageQuery<20>,
 	),
     responses(
-        (status = 200, body = Paginated<MergeLog>)
+        (status = 200, body = Paginated<MergeLogPage>),
     ),
-    security(
-        ("access_token" = ["MergeReview"]),
-        ("api_key" = ["MergeReview"]),
-    )
+    security(("bearer_token" = ["MergeReview"])),
 )]
 #[get("/logs", wrap = "UserAuth::require(Permission::MergeReview)")]
 async fn list_logs(
     db: web::Data<Arc<DbAppState>>,
     page_query: web::Query<PageQuery<20>>,
 ) -> Result<HttpResponse, ApiError> {
-    let result =
-        web::block(move || MergeLogPage::find_all(&mut db.connection()?, page_query.into_inner()))
-            .await??;
+    let result = db
+        .run(move |conn| MergeLogPage::find_all(conn, page_query.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 

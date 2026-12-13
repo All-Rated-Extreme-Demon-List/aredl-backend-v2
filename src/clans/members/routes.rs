@@ -6,7 +6,7 @@ use crate::clans::members::{ClanInviteCreate, ClanMemberInvite, ClanMemberUpdate
 use crate::clans::{
     Clan, ClanCreate, ClanInvite, ClanListQueryOptions, ClanMember, ClanPage, ClanUpdate,
 };
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use actix_web::{delete, get, patch, post, web, HttpResponse};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
@@ -22,7 +22,7 @@ use uuid::Uuid;
 		("clan_id" = Uuid, Path, description = "The internal UUID of the clan")
 	),
     responses(
-        (status = 200, body = [ClanMemberResolved])
+        (status = 200, body = [ClanMemberResolved]),
     ),
 )]
 #[get("", wrap = "CacheController::public_with_max_age(300)")]
@@ -30,10 +30,9 @@ async fn list(
     db: web::Data<Arc<DbAppState>>,
     clan_id: web::Path<Uuid>,
 ) -> Result<HttpResponse, ApiError> {
-    let result = web::block(move || {
-        ClanMember::find_all_clan_members(&mut db.connection()?, clan_id.into_inner())
-    })
-    .await??;
+    let result = db
+        .run(move |conn| ClanMember::find_all_clan_members(conn, clan_id.into_inner()))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -47,25 +46,22 @@ async fn list(
         ("clan_id" = Uuid, description = "The internal UUID of the clan")
     ),
     responses(
-        (status = 200, body = [Uuid])
+        (status = 200, body = [Uuid]),
     ),
-    security(
-        ("access_token" = ["ClanModify"]),
-        ("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = ["ClanModify"])),
 )]
 #[post("", wrap = "UserAuth::require(Permission::ClanModify)")]
 async fn add(
     db: web::Data<Arc<DbAppState>>,
     clan_id: web::Path<Uuid>,
     members: web::Json<Vec<Uuid>>,
+    authenticated: Authenticated,
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&members));
-    let result = web::block(move || {
-        ClanMember::add_all(&mut db.connection()?, *clan_id, &members.into_inner())
-    })
-    .await??;
+    let result = db
+        .run(move |conn| ClanMember::add_all(conn, *clan_id, &members.into_inner(), &authenticated))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -79,25 +75,22 @@ async fn add(
         ("clan_id" = Uuid, description = "The internal UUID of the clan")
     ),
     responses(
-        (status = 200, body = [Uuid])
+        (status = 200, body = [Uuid]),
     ),
-    security(
-        ("access_token" = ["ClanModify"]),
-        ("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = ["ClanModify"])),
 )]
 #[patch("", wrap = "UserAuth::require(Permission::ClanModify)")]
 async fn set(
     db: web::Data<Arc<DbAppState>>,
     clan_id: web::Path<Uuid>,
     members: web::Json<Vec<Uuid>>,
+    authenticated: Authenticated,
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&members));
-    let result = web::block(move || {
-        ClanMember::set_all(&mut db.connection()?, *clan_id, members.into_inner())
-    })
-    .await??;
+    let result = db
+        .run(move |conn| ClanMember::set_all(conn, *clan_id, members.into_inner(), &authenticated))
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 
@@ -111,14 +104,10 @@ async fn set(
     ),
     request_body = [Uuid],
     responses(
-        (status = 200, body = Clan)
+        (status = 200, body = [Uuid]),
+        (status = 403, description = "Insufficient clan role to remove one or more members without ClanModify permission", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-		("access_token" = ["ClanModify"]),
-		("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = []), ("bearer_token" = ["ClanModify"])),
 )]
 #[delete("", wrap = "UserAuth::load()")]
 async fn delete(
@@ -130,17 +119,18 @@ async fn delete(
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&members));
     let clan_id = clan_id.into_inner();
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
-        authenticated.ensure_has_clan_permission(conn, clan_id, 1)?;
+    let result = db
+        .run(move |conn| {
+            authenticated.ensure_has_clan_permission(conn, clan_id, 1)?;
 
-        for member_id in members.iter() {
-            authenticated.ensure_has_clan_higher_permission_than_user(conn, clan_id, *member_id)?;
-        }
+            for member_id in members.iter() {
+                authenticated
+                    .ensure_has_clan_higher_permission_than_user(conn, clan_id, *member_id)?;
+            }
 
-        ClanMember::remove_all(conn, clan_id, &members.into_inner())
-    })
-    .await??;
+            ClanMember::remove_all(conn, clan_id, &members.into_inner(), &authenticated)
+        })
+        .await?;
 
     Ok(HttpResponse::Ok().json(result))
 }
@@ -155,14 +145,12 @@ async fn delete(
         ("clan_id" = Uuid, description = "The internal UUID of the clan")
     ),
     responses(
-        (status = 200, body = ClanInvite)
+        (status = 201, body = ClanInvite),
+        (status = 403, description = "Clan owner/vice owner role or ClanModify permission required", body = ErrorResponse),
+        (status = 404, description = "Clan or inviting user not found", body = ErrorResponse),
+        (status = 409, description = "This user is already in a clan", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-		("access_token" = ["ClanModify"]),
-		("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = []), ("bearer_token" = ["ClanModify"])),
 )]
 #[post("/invite", wrap = "UserAuth::load()")]
 async fn invite(
@@ -173,22 +161,22 @@ async fn invite(
     root_span: RootSpan,
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&user));
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
-        authenticated.ensure_has_clan_permission(conn, *clan_id, 1)?;
-        let invite = ClanInvite::create(
-            conn,
-            ClanInviteCreate {
-                clan_id: *clan_id,
-                user_id: user.user_id,
-                invited_by: authenticated.user_id,
-            },
-        )?;
+    let result = db
+        .run(move |conn| {
+            authenticated.ensure_has_clan_permission(conn, *clan_id, 1)?;
+            let invite = ClanInvite::create(
+                conn,
+                ClanInviteCreate {
+                    clan_id: *clan_id,
+                    user_id: user.user_id,
+                    invited_by: authenticated.user_id,
+                },
+            )?;
 
-        Ok::<ClanInvite, ApiError>(invite)
-    })
-    .await??;
-    Ok(HttpResponse::Ok().json(result))
+            Ok::<ClanInvite, ApiError>(invite)
+        })
+        .await?;
+    Ok(HttpResponse::Created().json(result))
 }
 
 #[utoipa::path(
@@ -203,14 +191,11 @@ async fn invite(
     ),
     request_body = ClanMemberUpdate,
     responses(
-        (status = 200, body = ClanMember)
+        (status = 200, body = ClanMember),
+        (status = 403, description = "Clan owner role or ClanModify permission required", body = ErrorResponse),
+        (status = 404, description = "Clan member not found", body = ErrorResponse)
     ),
-    security(
-        ("access_token" = []),
-        ("api_key" = []),
-		("access_token" = ["ClanModify"]),
-		("api_key" = ["ClanModify"]),
-    )
+    security(("bearer_token" = []), ("bearer_token" = ["ClanModify"])),
 )]
 #[patch("/{user_id}", wrap = "UserAuth::load()")]
 async fn edit(
@@ -222,13 +207,19 @@ async fn edit(
 ) -> Result<HttpResponse, ApiError> {
     root_span.record("body", tracing::field::debug(&member));
     let (clan_id, user_id) = path.into_inner();
-    let result = web::block(move || {
-        let conn = &mut db.connection()?;
-        authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
-        let member = ClanMember::edit_member_role(conn, clan_id, user_id, &member.into_inner())?;
-        Ok::<ClanMember, ApiError>(member)
-    })
-    .await??;
+    let result = db
+        .run(move |conn| {
+            authenticated.ensure_has_clan_permission(conn, clan_id, 2)?;
+            let member = ClanMember::edit_member_role(
+                conn,
+                clan_id,
+                user_id,
+                &member.into_inner(),
+                &authenticated,
+            )?;
+            Ok::<ClanMember, ApiError>(member)
+        })
+        .await?;
     Ok(HttpResponse::Ok().json(result))
 }
 

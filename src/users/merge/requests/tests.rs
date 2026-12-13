@@ -1,11 +1,11 @@
 #[cfg(test)]
 use {
     crate::{
-        aredl::{
+        auth::{create_test_token, Permission},
+        list::{
             levels::test_utils::create_test_level_with_record,
             records::test_utils::test_records_for_user,
         },
-        auth::{create_test_token, Permission},
         test_utils::*,
         users::{
             merge::requests::test_utils::{
@@ -85,7 +85,8 @@ async fn accept_merge_request() {
         .to_request();
 
     let res = test::call_service(&app, req).await;
-    assert!(res.status().is_success(), "status is {}", res.status());
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert!(test::read_body(res).await.is_empty());
 
     let records = test_records_for_user(&db, user_1_id);
 
@@ -414,7 +415,7 @@ async fn claim_merge_request() {
     let merge_1 = create_test_merge_req(&db, user_1_id, user_2_id).await;
     create_test_merge_req(&db, user_3_id, user_2_id).await;
 
-    let req = test::TestRequest::get()
+    let req = test::TestRequest::post()
         .uri("/users/merge/requests/claim")
         .insert_header(("Authorization", format!("Bearer {token}")))
         .to_request();
@@ -437,16 +438,15 @@ async fn claim_merge_request_when_none_exist() {
     let token =
         create_test_token(mod_id, &auth.jwt_encoding_key).expect("Failed to generate token");
 
-    let req = test::TestRequest::get()
+    let req = test::TestRequest::post()
         .uri("/users/merge/requests/claim")
         .insert_header(("Authorization", format!("Bearer {token}")))
         .to_request();
 
     let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success(), "status is {}", resp.status());
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
-    let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body.is_null(), "Expected null body when no requests");
+    assert!(test::read_body(resp).await.is_empty());
 }
 
 #[actix_web::test]

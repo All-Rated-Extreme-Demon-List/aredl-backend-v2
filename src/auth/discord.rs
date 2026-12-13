@@ -14,7 +14,7 @@ use crate::auth::oauth::{exchange_oauth_code, OAuthCallbackQuery, OAuthRequestDa
 use crate::auth::permission;
 use crate::auth::token::{self, UserClaims};
 use crate::auth::OAuthOptions;
-use crate::error_handler::ApiError;
+use crate::error_handler::{ApiError, ErrorResponse};
 use crate::providers::ProvidersAppState;
 use crate::roles::Role;
 use crate::schema::{roles, user_roles};
@@ -79,7 +79,12 @@ struct AuthResponse {
     description = "Used to authenticate with discord. Creates a Discord OAuth2 flow, which then redirects to [Discord Callback](#get-/api/auth/discord/callback)",
     tag = "Authentication",
     responses(
-        (status = 302)
+        (status = 302, description = "Redirect to Discord authorization", headers(("Location" = String, description = "Discord authorization URL"))),
+        (status = 400, description = "Invalid callback URL", body = ErrorResponse),
+        (status = 503, description = "Discord integration is not configured", body = ErrorResponse)
+    ),
+    params(
+        ("callback" = Option<String>, Query, description = "The URL to redirect to after the OAuth flow"),
     ),
 )]
 #[get("")]
@@ -98,16 +103,17 @@ async fn discord_auth(
         .clone()
         .ok_or_else(|| ApiError::ServiceUnavailable("Discord integration is not configured"))?;
 
-    let authorize_url = web::block(move || {
-        OAuthRequestData::init_request(
-            &mut db.connection()?,
-            discord_provider.user_oauth()?,
-            OAuthProvider::Discord,
-            options.callback.clone(),
-            None,
-        )
-    })
-    .await??;
+    let authorize_url = db
+        .run(move |conn| {
+            OAuthRequestData::init_request(
+                conn,
+                discord_provider.user_oauth()?,
+                OAuthProvider::Discord,
+                options.callback.clone(),
+                None,
+            )
+        })
+        .await?;
 
     Ok(HttpResponse::Found()
         .append_header((header::LOCATION, authorize_url))
@@ -120,7 +126,19 @@ async fn discord_auth(
     description = "End of the discord Oauth2 flow, returns the authenticated user data",
     tag = "Authentication",
     responses(
-        (status = 200, body = AuthResponse)
+        (status = 200, body = AuthResponse),
+        (status = 302, description = "Redirect to the callback URL if one was provided", headers(("Location" = String, description = "Callback URL with authentication data"))),
+        (status = 404, description = "OAuth request not found", body = ErrorResponse),
+        (status = 502, description = "Failed to exchange OAuth code or request/load Discord user data", body = ErrorResponse, examples(
+            ("token_exchange" = (value = json!({"message": "Failed to request token!"}))),
+            ("user_request" = (value = json!({"message": "Failed to request discord data"}))),
+            ("user_response" = (value = json!({"message": "Failed to load discord data"})))
+        )),
+        (status = 503, description = "Discord integration is not configured", body = ErrorResponse)
+    ),
+    params(
+        ("code" = String, Query, description = "The authorization code returned by the OAuth provider"),
+        ("state" = String, Query, description = "The state returned by the OAuth provider"),
     ),
 )]
 #[get("/callback")]
@@ -137,13 +155,11 @@ async fn discord_callback(
         .ok_or_else(|| ApiError::ServiceUnavailable("Discord integration is not configured"))?;
     let state = query.state.clone();
 
-    let db2 = db.clone();
-
-    let request_data = web::block(move || {
-        let conn = &mut db.connection()?;
-        OAuthRequestData::consume_request(conn, OAuthProvider::Discord, state.as_str())
-    })
-    .await??;
+    let request_data = db
+        .run(move |conn| {
+            OAuthRequestData::consume_request(conn, OAuthProvider::Discord, state.as_str())
+        })
+        .await?;
 
     let access_token = exchange_oauth_code(
         &discord_provider.user_oauth()?.client,
@@ -162,21 +178,21 @@ async fn discord_callback(
         .await
         .map_err(|_err| ApiError::BadGateway("Failed to load discord data"))?;
 
-    let (user, roles, scopes) = web::block(move || {
-        let conn = &mut db2.connection()?;
-        let user = User::upsert(conn, UserUpsert::from(discord_user_data))?;
+    let (user, roles, scopes) = db
+        .transaction(move |conn| {
+            let user = User::upsert(conn, UserUpsert::from(discord_user_data))?;
 
-        let roles = user_roles::table
-            .inner_join(roles::table.on(user_roles::role_id.eq(roles::id)))
-            .filter(user_roles::user_id.eq(user.id))
-            .select(Role::as_select())
-            .load::<Role>(conn)?;
+            let roles = user_roles::table
+                .inner_join(roles::table)
+                .filter(user_roles::user_id.eq(user.id))
+                .select(Role::as_select())
+                .load::<Role>(conn)?;
 
-        let scopes = permission::get_user_permissions(conn, user.id, false)?;
+            let scopes = permission::get_user_permissions(conn, user.id, false)?;
 
-        Ok::<_, ApiError>((user, roles, scopes))
-    })
-    .await??;
+            Ok::<_, ApiError>((user, roles, scopes))
+        })
+        .await?;
 
     if let Some(callback) = request_data.callback {
         let (token, _expires) = token::create_token(
