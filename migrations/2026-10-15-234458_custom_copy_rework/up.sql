@@ -35,13 +35,25 @@ ALTER TABLE public.level_custom_copies
     );
 
 -- backfill some old startpos copies to the new type
-UPDATE public.level_custom_copies
-SET id_types = ARRAY['StartPos']::public.custom_id_type[], description = NULL
-WHERE id_types = ARRAY['Other']::public.custom_id_type[]
-    AND lower(description) IN ('sp', 'startpos');
-
-UPDATE public.level_custom_copies
-SET id_types = array_append(id_types, 'StartPos'::public.custom_id_type)
-WHERE id_types <> ARRAY['Other']::public.custom_id_type[]
-    AND NOT ('StartPos'::public.custom_id_type = ANY(id_types))
-    AND (description ILIKE '%sp%' OR description ILIKE '%startpos%');
+WITH found_types AS (
+    SELECT copies.id, array_agg(rule.id_type ORDER BY rule.id_type) AS id_types
+    FROM public.level_custom_copies AS copies
+    JOIN (VALUES
+        ('BugFix'::public.custom_id_type, 'bug[ -]?fix'),
+        ('GlobedCopy', 'globed'),
+        ('Ldm', 'ldm'),
+        ('StartPos', '\msp\M|start[ -]?pos')
+    ) AS rule(id_type, pattern) ON copies.description ~* rule.pattern
+    WHERE NOT (rule.id_type = ANY(copies.id_types))
+    GROUP BY copies.id
+)
+UPDATE public.level_custom_copies AS copies
+SET id_types = array_remove(copies.id_types, 'Other') || found_types.id_types,
+    description = CASE
+        WHEN copies.id_types = ARRAY['Other']::public.custom_id_type[]
+            AND lower(trim(copies.description)) IN ('sp', 'startpos', 'nayloren startpos', 'startpos copy')
+        THEN NULL
+        ELSE copies.description
+    END
+FROM found_types
+WHERE copies.id = found_types.id;
