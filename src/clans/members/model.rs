@@ -146,7 +146,7 @@ impl ClanMember {
     ) -> Result<(), ApiError> {
         // removes the member from the clan before they are deleted
         // if they are the owner, transfer it to someone else; if they're the only person, delete the clan
-        
+
         let clan_id = clans::table // (select through the clans table to lock the row)
             .filter(
                 clans::id.eq_any(
@@ -159,7 +159,6 @@ impl ClanMember {
             .for_update()
             .first::<Uuid>(conn)
             .optional()?;
-
 
         let Some(clan_id) = clan_id else {
             return Ok(());
