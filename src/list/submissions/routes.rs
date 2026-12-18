@@ -42,6 +42,7 @@ use super::{history, queue};
         ("status_filter" = Option<SubmissionStatus>, Query, description = "Filter submissions to specific statuses"),
         ("mobile_filter" = Option<bool>, Query, description = "Filter submissions to mobile/desktop submissions only"),
         ("submitter_filter" = Option<String>, Query, description = "Filter submissions to a specific submitter (UUID, discord ID, or username)"),
+        ("submitter_high_extremes_filter" = Option<bool>, Query, description = "Filter submissions by submitters who have 50+ extremes"),
         ("priority_filter" = Option<bool>, Query, description = "Filter submissions to priority/non-priority submissions"),
         ("reviewer_filter" = Option<String>, Query, description = "Filter submissions to a specific reviewer (UUID, discord ID, or username)"),
         ("note_filter" = Option<String>, Query, description = "Filter submissions that contain a specific note substring"),

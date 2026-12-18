@@ -9,11 +9,11 @@ use crate::{
     },
     page_helper::{PageQuery, Paginated},
     roles::ReviewerVisibility,
-    schema::{levels, submission_history, submissions, users},
+    schema::{levels, submission_history, submissions, users, records},
     users::{user_filter, ExtendedBaseUser},
 };
 use diesel::dsl::{auto_type, AliasedFields, AsSelect, Nullable};
-use diesel::{pg::Pg, Selectable};
+use diesel::{pg::Pg, Selectable, dsl::count};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -44,6 +44,7 @@ pub struct SubmissionQueryOptions {
     pub mobile_filter: Option<bool>,
     pub level_filter: Option<Uuid>,
     pub submitter_filter: Option<String>,
+    pub submitter_high_extremes_filter: Option<bool>,
     pub priority_filter: Option<bool>,
     pub reviewer_filter: Option<String>,
     pub note_filter: Option<String>,
@@ -195,6 +196,18 @@ impl ResolvedSubmissionPage {
             if let Some(submitter) = &options.submitter_filter {
                 query = query.filter(
                     submissions::submitted_by.eq_any(user_filter(submitter).select(users::id)),
+                );
+            }
+
+            if options.submitter_high_extremes_filter == Some(true) {
+                query = query.filter(
+                    submissions::submitted_by.eq_any(
+                        records::table
+                            .filter(records::list_id.eq(list))
+                            .group_by(records::submitted_by)
+                            .having(count(records::id).gt(50))
+                            .select(records::submitted_by),
+                    ),
                 );
             }
 
