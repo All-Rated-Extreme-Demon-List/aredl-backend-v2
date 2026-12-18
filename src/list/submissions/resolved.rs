@@ -9,11 +9,11 @@ use crate::{
     },
     page_helper::{PageQuery, Paginated},
     roles::ReviewerVisibility,
-    schema::{levels, submission_history, submissions, users, records},
+    schema::{levels, records, submission_history, submissions, users},
     users::{user_filter, ExtendedBaseUser},
 };
 use diesel::dsl::{auto_type, AliasedFields, AsSelect, Nullable};
-use diesel::{pg::Pg, Selectable, dsl::count};
+use diesel::{dsl::count, pg::Pg, Selectable};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
