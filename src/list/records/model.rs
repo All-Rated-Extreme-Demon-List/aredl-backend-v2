@@ -539,7 +539,7 @@ impl MutualVictors {
             let users_high_extremes = records::table
                 .filter(records::list_id.eq(list))
                 .group_by(records::submitted_by)
-                .having(count(records::id).gt(50))
+                .having(count(records::id).ge(50))
                 .select(records::submitted_by)
                 .load::<Uuid>(conn)?;
 

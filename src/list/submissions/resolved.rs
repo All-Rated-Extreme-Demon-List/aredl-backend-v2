@@ -206,7 +206,7 @@ impl ResolvedSubmissionPage {
                         records::table
                             .filter(records::list_id.eq(list))
                             .group_by(records::submitted_by)
-                            .having(count(records::id).gt(9))
+                            .having(count(records::id).ge(9))
                             .select(records::submitted_by),
                     ),
                 );
@@ -218,7 +218,7 @@ impl ResolvedSubmissionPage {
                         records::table
                             .filter(records::list_id.eq(list))
                             .group_by(records::submitted_by)
-                            .having(count(records::id).gt(49))
+                            .having(count(records::id).ge(49))
                             .select(records::submitted_by),
                     ),
                 );
