@@ -44,6 +44,7 @@ pub struct SubmissionQueryOptions {
     pub mobile_filter: Option<bool>,
     pub level_filter: Option<Uuid>,
     pub submitter_filter: Option<String>,
+    pub submitter_opinion_perms_filter: Option<bool>,
     pub submitter_high_extremes_filter: Option<bool>,
     pub priority_filter: Option<bool>,
     pub reviewer_filter: Option<String>,
@@ -205,7 +206,19 @@ impl ResolvedSubmissionPage {
                         records::table
                             .filter(records::list_id.eq(list))
                             .group_by(records::submitted_by)
-                            .having(count(records::id).gt(50))
+                            .having(count(records::id).gt(9))
+                            .select(records::submitted_by),
+                    ),
+                );
+            }
+
+            if options.submitter_high_extremes_filter == Some(true) {
+                query = query.filter(
+                    submissions::submitted_by.eq_any(
+                        records::table
+                            .filter(records::list_id.eq(list))
+                            .group_by(records::submitted_by)
+                            .having(count(records::id).gt(49))
                             .select(records::submitted_by),
                     ),
                 );
