@@ -161,7 +161,7 @@ async fn geolocate(
     req: HttpRequest,
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
-	let headers = req.headers().to_owned();
+    let headers = req.headers().to_owned();
     let user = db
         .transaction(move |conn| User::geolocate(&headers, conn, &authenticated))
         .await?;
