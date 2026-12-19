@@ -7,7 +7,7 @@ use crate::users::badges::{UserBadge, UserBadgeResolved};
 use crate::users::bans::{UserBan, UserBanResolved};
 use crate::users::me::{clan, notifications, settings, UserMeUpdate};
 use crate::users::{User, UserResolved};
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{delete, get, patch, post, web, HttpRequest, HttpResponse};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;
@@ -146,6 +146,29 @@ async fn refresh_avatar(
 }
 
 #[utoipa::path(
+    post,
+    summary = "[Auth]Geolocate",
+    description = "Set the authenticated user's country from the requester's location, using Cloudflare's IP geolocation (CF-IPCountry header). Like setting it manually, this only works if no country has been set yet.",
+    tag = "Users - Me",
+    responses(
+        (status = 200, body = User)
+    ),
+    security(("bearer_token" = []))
+)]
+#[post("/geolocate", wrap = "UserAuth::load()")]
+async fn geolocate(
+    db: web::Data<Arc<DbAppState>>,
+    req: HttpRequest,
+    authenticated: Authenticated,
+) -> Result<HttpResponse, ApiError> {
+	let headers = req.headers().to_owned();
+    let user = db
+        .transaction(move |conn| User::geolocate(&headers, conn, &authenticated))
+        .await?;
+    Ok(HttpResponse::Ok().json(user))
+}
+
+#[utoipa::path(
     delete,
     summary = "[Auth]Delete authenticated user",
     description = "Soft delete the authenticated user: anonymize their profile, clear Discord data and connected accounts, invalidate their tokens, remove them from their clan, delete their records, and deny their submissions. Sets account status to 5 (Deleted). If they have verifications or created levels, those will be kept, and the account will be converted to a placeholder one.",
@@ -182,6 +205,7 @@ async fn delete(
         list_bans,
         update,
         refresh_avatar,
+        geolocate,
         delete,
     )
 )]
@@ -195,6 +219,7 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
             .configure(settings::init_routes)
             .service(sync)
             .service(refresh_avatar)
+            .service(geolocate)
             .service(find)
             .service(list_bans)
             .service(update)

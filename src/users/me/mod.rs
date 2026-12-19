@@ -1,4 +1,5 @@
 mod clan;
+mod geolocation;
 mod model;
 pub mod notifications;
 mod routes;

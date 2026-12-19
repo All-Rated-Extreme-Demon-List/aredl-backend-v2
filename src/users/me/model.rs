@@ -1,11 +1,15 @@
+use crate::auth::Authenticated;
 use crate::error_handler::ApiError;
 use crate::schema::{levels, users};
 use crate::users::badges::UserBadge;
 use crate::users::{AccountStatus, User};
 use crate::{app_data::db::DbConnection, schema::records};
+use actix_http::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;
 use utoipa::ToSchema;
+use crate::audit::AuditLogEntry;
+use super::geolocation;
 
 use diesel::prelude::*;
 #[derive(Serialize, Deserialize, AsChangeset, Debug, ToSchema)]
@@ -126,5 +130,24 @@ impl User {
         .returning(User::as_select())
         .get_result::<User>(conn)?;
         Ok(result)
+    }
+
+    pub fn geolocate(headers: &HeaderMap, conn: &mut DbConnection, auth: &Authenticated) -> Result<Self, ApiError> {
+	    let country = geolocation::country_from_request(headers).ok_or_else(|| {
+	        ApiError::BadRequest("Could not determine your country from your location.")
+	    })?;
+        let before = User::find(conn, auth.user_id)?;
+        let country_update = UserMeUpdate {
+            global_name: None,
+            description: None,
+            country: Some(Some(country)),
+            account_status: None,
+            background_level: None,
+            featured_badge_code: None,
+        };
+        let updated_user = User::update_me(conn, &before, &country_update)?;
+        AuditLogEntry::log_update(conn, Some(auth.user_id), &before, &updated_user)?;
+
+        Ok(updated_user)
     }
 }

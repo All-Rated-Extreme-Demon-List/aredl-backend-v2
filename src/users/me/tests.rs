@@ -388,3 +388,56 @@ async fn get_own_bans_hides_staff_notes() {
     assert_eq!(bans[0]["id"], ban_id.to_string());
     assert!(bans[0].get("staff_notes").is_none());
 }
+
+#[actix_web::test]
+async fn geolocate_sets_country_from_cloudflare_header() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (user_id, _) = create_test_user(&db, None).await;
+    let user_token =
+        create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
+
+    let req = test::TestRequest::post()
+        .uri("/users/@me/geolocate")
+        .insert_header(("Authorization", format!("Bearer {user_token}")))
+        .insert_header(("CF-IPCountry", "DE"))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let updated_user: Value = read_body_json(resp).await;
+    assert_eq!(updated_user["country"], 276);
+
+    let req = test::TestRequest::post()
+        .uri("/users/@me/geolocate")
+        .insert_header(("Authorization", format!("Bearer {user_token}")))
+        .insert_header(("CF-IPCountry", "US"))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_error_response!(
+        resp,
+        StatusCode::BAD_REQUEST,
+        Some("You can only set your country once. Please contact a staff member to change it.")
+    );
+}
+
+#[actix_web::test]
+async fn geolocate_rejects_unknown_country() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (user_id, _) = create_test_user(&db, None).await;
+    let user_token =
+        create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
+
+    for header in [None, Some("XX"), Some("T1")] {
+        let mut req = test::TestRequest::post()
+            .uri("/users/@me/geolocate")
+            .insert_header(("Authorization", format!("Bearer {user_token}")));
+        if let Some(value) = header {
+            req = req.insert_header(("CF-IPCountry", value));
+        }
+        let resp = test::call_service(&app, req.to_request()).await;
+        assert_error_response!(
+            resp,
+            StatusCode::BAD_REQUEST,
+            Some("Could not determine your country from your location.")
+        );
+    }
+}
