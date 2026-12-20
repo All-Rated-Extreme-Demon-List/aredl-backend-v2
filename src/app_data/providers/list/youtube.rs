@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde_json::Value as JsonValue;
-use url::form_urlencoded::Serializer;
 use url::Url;
+use url::form_urlencoded::Serializer;
 
 use super::super::parse::{is_ascii_id, is_youtube_timestamp};
 use super::super::{

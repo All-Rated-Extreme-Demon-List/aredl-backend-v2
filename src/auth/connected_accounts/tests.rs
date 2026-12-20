@@ -54,9 +54,11 @@ async fn connected_accounts_returns_current_users_accounts() {
             && account["provider_user_id"] == "discord_123"
             && account["provider_user_name"] == "Discord User"
     }));
-    assert!(!accounts
-        .iter()
-        .any(|account| account["provider_user_id"] == "patreon_other"));
+    assert!(
+        !accounts
+            .iter()
+            .any(|account| account["provider_user_id"] == "patreon_other")
+    );
 }
 
 #[actix_web::test]

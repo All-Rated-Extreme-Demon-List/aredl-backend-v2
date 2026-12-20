@@ -1,10 +1,10 @@
 use crate::app_data::db::DbAppState;
 use crate::cache_control::CacheController;
 use crate::error_handler::ApiError;
-use crate::list::leaderboard::countries::{CountryLeaderboardPage, CountryLeaderboardQueryOptions};
-use crate::list::leaderboard::LeaderboardOrder;
 use crate::list::List;
-use actix_web::{get, web, HttpResponse};
+use crate::list::leaderboard::LeaderboardOrder;
+use crate::list::leaderboard::countries::{CountryLeaderboardPage, CountryLeaderboardQueryOptions};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

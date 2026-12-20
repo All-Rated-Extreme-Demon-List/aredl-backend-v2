@@ -7,7 +7,7 @@ use {
     },
     actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
-    serde_json::{json, Value},
+    serde_json::{Value, json},
 };
 
 #[actix_web::test]

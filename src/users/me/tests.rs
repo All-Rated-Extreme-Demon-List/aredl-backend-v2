@@ -4,27 +4,27 @@ use {
         audit::AuditAction,
         auth::create_test_token,
         list::{
+            List,
             levels::test_utils::{
                 create_test_level as create_test_aredl_level,
                 create_test_level_with_record as create_test_aredl_level_with_record,
                 create_test_level_with_record_for_list, get_test_level as get_test_aredl_level,
                 get_test_level as get_test_arepl_level,
             },
-            List,
         },
         test_utils::{assert_error_response, init_test_app},
         users::{
+            AccountStatus,
             bans::test_utils::create_test_ban,
             test_utils::{
                 create_test_user, latest_audit_entry_for_user, set_test_user_account_status,
                 set_test_user_background_level,
             },
-            AccountStatus,
         },
     },
     actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
-    serde_json::{json, Value},
+    serde_json::{Value, json},
 };
 
 #[actix_web::test]
@@ -319,11 +319,13 @@ async fn sync_badges_and_feature_badge() {
 
     let sync_body: serde_json::Value = read_body_json(sync_resp).await;
     let badge_code = "global.level_completion.5";
-    assert!(sync_body
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|badge| badge["badge_code"] == badge_code));
+    assert!(
+        sync_body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|badge| badge["badge_code"] == badge_code)
+    );
 
     let patch_req = test::TestRequest::patch()
         .uri("/users/@me")
@@ -344,11 +346,13 @@ async fn sync_badges_and_feature_badge() {
 
     let me_body: serde_json::Value = read_body_json(me_resp).await;
     assert_eq!(me_body["featured_badge_code"], badge_code);
-    assert!(me_body["badges"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|badge| badge["badge_code"] == badge_code));
+    assert!(
+        me_body["badges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|badge| badge["badge_code"] == badge_code)
+    );
 }
 
 #[actix_web::test]

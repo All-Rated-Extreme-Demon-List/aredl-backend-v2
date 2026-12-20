@@ -5,11 +5,11 @@ use crate::{
     error_handler::{ApiError, ErrorResponse},
     page_helper::{PageQuery, Paginated},
     shifts::{
-        recurring, ResolvedShift, Shift, ShiftCreate, ShiftFilterQuery, ShiftPage, ShiftPatch,
-        ShiftStatus,
+        ResolvedShift, Shift, ShiftCreate, ShiftFilterQuery, ShiftPage, ShiftPatch, ShiftStatus,
+        recurring,
     },
 };
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use diesel::Connection as _;
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;

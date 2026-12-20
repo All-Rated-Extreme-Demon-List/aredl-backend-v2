@@ -2,7 +2,7 @@
 use {
     crate::{
         audit::AuditAction,
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         clans::test_utils::{
             count_test_clan_members, create_test_clan, create_test_clan_member,
             latest_audit_entry_for_clan,

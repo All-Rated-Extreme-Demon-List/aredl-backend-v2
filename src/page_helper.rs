@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
+use utoipa::openapi::Required;
 use utoipa::openapi::path::{Parameter, ParameterBuilder, ParameterIn};
 use utoipa::openapi::schema::{KnownFormat, ObjectBuilder, SchemaFormat, Type};
-use utoipa::openapi::Required;
 use utoipa::{IntoParams, ToSchema};
 
 const DEFAULT_MAX_PER_PAGE: i64 = 100;

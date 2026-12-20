@@ -1,6 +1,6 @@
 #[cfg(test)]
 use {
-    crate::app_data::db::DbAppState, crate::list::levels::LevelStatus, crate::list::List,
+    crate::app_data::db::DbAppState, crate::list::List, crate::list::levels::LevelStatus,
     crate::schema::position_history, chrono::Utc, diesel::prelude::*, std::sync::Arc, uuid::Uuid,
 };
 

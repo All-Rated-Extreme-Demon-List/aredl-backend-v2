@@ -3,11 +3,11 @@ use {
     crate::users::AccountStatus,
     crate::{
         list::{
+            levels::LevelStatus,
             levels::test_utils::{
                 add_test_level_creators, create_test_level, create_test_level_with_publisher,
                 create_test_level_with_record, set_test_level_status,
             },
-            levels::LevelStatus,
             profile::country::test_utils::refresh_test_country_created_levels,
             records::test_utils::{
                 create_test_record, set_test_record_achieved_at, set_test_record_verification,
@@ -111,12 +111,16 @@ async fn get_country_includes_created_levels_and_matching_creators() {
     actual_creator_ids.sort();
     assert_eq!(actual_creator_ids, expected_creator_ids);
 
-    assert!(published
-        .iter()
-        .any(|entry| entry["id"].as_str() == Some(&published_level_id.to_string())));
-    assert!(!published
-        .iter()
-        .any(|entry| entry["id"].as_str() == Some(&created_level_id.to_string())));
+    assert!(
+        published
+            .iter()
+            .any(|entry| entry["id"].as_str() == Some(&published_level_id.to_string()))
+    );
+    assert!(
+        !published
+            .iter()
+            .any(|entry| entry["id"].as_str() == Some(&created_level_id.to_string()))
+    );
 }
 
 #[actix_web::test]
@@ -170,11 +174,13 @@ async fn get_country_includes_completion_counts_and_level_records() {
         find_profile_record_for_level(&body, legacy_level)["completion_count"].as_i64(),
         Some(1)
     );
-    assert!(!body["records"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|record| record["level"]["id"].as_str() == Some(&removed_level.to_string())));
+    assert!(
+        !body["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|record| record["level"]["id"].as_str() == Some(&removed_level.to_string()))
+    );
 
     assert!(body.get("members_points").is_none());
 

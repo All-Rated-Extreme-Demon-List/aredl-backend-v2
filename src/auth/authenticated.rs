@@ -1,6 +1,6 @@
 use crate::app_data::db::DbConnection;
 use crate::auth::token::UserClaims;
-use crate::auth::{permission, Permission};
+use crate::auth::{Permission, permission};
 use crate::clans::ClanMember;
 use crate::error_handler::ApiError;
 use crate::schema::clan_members;
@@ -8,7 +8,7 @@ use crate::users::User;
 use actix_web::dev::Payload;
 use actix_web::{FromRequest, HttpMessage as _, HttpRequest};
 use serde::{Deserialize, Serialize};
-use std::future::{ready, Ready};
+use std::future::{Ready, ready};
 use uuid::Uuid;
 
 use diesel::prelude::*;

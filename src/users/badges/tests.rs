@@ -3,11 +3,11 @@ use {
     crate::{
         auth::create_test_token,
         list::{
+            List,
             levels::test_utils::{
                 add_test_level_creators, create_test_level_with_record,
                 create_test_level_with_record_for_list, get_test_level,
             },
-            List,
         },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::create_test_user,
@@ -117,11 +117,13 @@ async fn remove_user_badge() {
     assert!(remove_resp.status().is_success());
 
     let badges: serde_json::Value = read_body_json(remove_resp).await;
-    assert!(!badges
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|badge| badge["badge_code"] == "global.level_completion.5"));
+    assert!(
+        !badges
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|badge| badge["badge_code"] == "global.level_completion.5")
+    );
 }
 
 #[actix_web::test]
@@ -146,11 +148,13 @@ async fn sync_user_badges() {
     assert!(resp.status().is_success());
 
     let badges: serde_json::Value = read_body_json(resp).await;
-    assert!(badges
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|badge| badge["badge_code"] == "global.level_completion.5"));
+    assert!(
+        badges
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|badge| badge["badge_code"] == "global.level_completion.5")
+    );
 
     let creator = badges
         .as_array()
@@ -179,11 +183,13 @@ async fn sync_user_badges() {
         .unwrap();
     assert_eq!(creator["unlocked_at"], unlocked_at);
     assert_eq!(creator["levels"].as_array().unwrap().len(), 6);
-    assert!(creator["levels"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|level| level == &level_name));
+    assert!(
+        creator["levels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|level| level == &level_name)
+    );
 }
 
 #[actix_web::test]
@@ -233,21 +239,31 @@ async fn sync_user_badges_combines_classic_and_platformer_records() {
 
     let badges: serde_json::Value = read_body_json(resp).await;
     let badges = badges.as_array().unwrap();
-    assert!(badges
-        .iter()
-        .any(|badge| badge["badge_code"] == "global.level_completion.5"));
-    assert!(!badges
-        .iter()
-        .any(|badge| badge["badge_code"] == "global.level_completion.10"));
-    assert!(badges
-        .iter()
-        .any(|badge| badge["badge_code"] == "classic.hardest_level.10"));
-    assert!(badges
-        .iter()
-        .any(|badge| badge["badge_code"] == "platformer.hardest_level.10"
-            && badge["record"]["id"] == platformer_record.to_string()
-            && badge["record"]["level"] == platformer_level_name));
-    assert!(badges
-        .iter()
-        .any(|badge| badge["badge_code"] == "platformer.fastest_time"));
+    assert!(
+        badges
+            .iter()
+            .any(|badge| badge["badge_code"] == "global.level_completion.5")
+    );
+    assert!(
+        !badges
+            .iter()
+            .any(|badge| badge["badge_code"] == "global.level_completion.10")
+    );
+    assert!(
+        badges
+            .iter()
+            .any(|badge| badge["badge_code"] == "classic.hardest_level.10")
+    );
+    assert!(
+        badges
+            .iter()
+            .any(|badge| badge["badge_code"] == "platformer.hardest_level.10"
+                && badge["record"]["id"] == platformer_record.to_string()
+                && badge["record"]["level"] == platformer_level_name)
+    );
+    assert!(
+        badges
+            .iter()
+            .any(|badge| badge["badge_code"] == "platformer.fastest_time")
+    );
 }

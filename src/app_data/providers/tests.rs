@@ -5,8 +5,8 @@ use {
         auth::oauth::OAuthProvider,
         providers::{
             context::{
-                google::new_google_context, patreon::new_patreon_context,
-                twitch::new_twitch_context, ProviderContext,
+                ProviderContext, google::new_google_context, patreon::new_patreon_context,
+                twitch::new_twitch_context,
             },
             init_app_state,
             list::{medal::MedalProvider, twitch::TwitchProvider, youtube::YouTubeProvider},
@@ -34,220 +34,220 @@ async fn match_and_normalize_all_supported_providers() {
 
     // (input_url, expected_provider, expected_content_id, expected_normalized_url)
     let cases: Vec<(&str, ProviderId, &str, &str)> = vec![
-            // YouTube
-            (
-                "https://youtube.com/watch?v=xvFZjo5PgG0&si=123456&ab_channel=Foo",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0",
-            ),
-            (
-                "https://youtu.be/xvFZjo5PgG0?si=123456&ab_channel=Foo&t=123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
-            ),
-            (
-                "https://youtu.be/xvFZjo5PgG0?t=123&si=123456&ab_channel=Foo",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
-            ),
-            (
-                "https://www.youtube.com/shorts/xvFZjo5PgG0?si=abc123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0",
-            ),
-            (
-                "https://youtube.com/shorts/xvFZjo5PgG0?t=90&si=abc123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
-            ),
-            (
-                "https://youtube.com/shorts/xvFZjo5PgG0?si=abc123&t=90",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
-            ),
-            (
-                "https://www.youtube.com/live/xvFZjo5PgG0?si=abc123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0",
-            ),
-            (
-                "https://youtube.com/live/xvFZjo5PgG0?start=123&foo=bar",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
-            ),
-            (
-                "https://youtube.com/live/xvFZjo5PgG0?foo=bar&t=123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
-            ),
-            (
-                "https://m.youtube.com/shorts/xvFZjo5PgG0?t=90",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
-            ),
-            // YouTube (playlist/list)
-            (
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123&si=zzz",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
-            ),
-            (
-                "https://www.youtube.com/watch?list=PLabcDEF_-123&v=xvFZjo5PgG0",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
-            ),
-            (
-                "https://youtu.be/xvFZjo5PgG0?list=PLabcDEF_-123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
-            ),
-            (
-                "https://youtu.be/xvFZjo5PgG0?t=123&list=PLabcDEF_-123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123&list=PLabcDEF_-123",
-            ),
-            (
-                "https://www.youtube.com/shorts/xvFZjo5PgG0?list=PLabcDEF_-123&t=90",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90&list=PLabcDEF_-123",
-            ),
-            (
-                "https://www.youtube.com/live/xvFZjo5PgG0?start=123&list=PLabcDEF_-123",
-                ProviderId::YouTube,
-                "xvFZjo5PgG0",
-                "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123&list=PLabcDEF_-123",
-            ),
-            // Vimeo
-            (
-                "https://vimeo.com/123456789",
-                ProviderId::Vimeo,
-                "123456789",
-                "https://vimeo.com/123456789",
-            ),
-            (
-                "https://player.vimeo.com/video/123456789",
-                ProviderId::Vimeo,
-                "123456789",
-                "https://vimeo.com/123456789",
-            ),
-            // Twitch
-            (
-                "https://www.twitch.tv/videos/987654321?t=1h2m3s",
-                ProviderId::Twitch,
-                "987654321",
-                "https://www.twitch.tv/videos/987654321?t=1h2m3s",
-            ),
-            (
-                "https://www.twitch.tv/some_channel/video/987654321",
-                ProviderId::Twitch,
-                "987654321",
-                "https://www.twitch.tv/videos/987654321",
-            ),
-            // BiliBili
-            (
-                "https://www.bilibili.com/video/BV1xx411c7mD",
-                ProviderId::BiliBili,
-                "BV1xx411c7mD",
-                "https://www.bilibili.com/video/BV1xx411c7mD",
-            ),
-            // Medal
-            (
-                "https://medal.tv/clips/abcDEF_-123",
-                ProviderId::Medal,
-                "abcDEF_-123",
-                "https://medal.tv/clips/abcDEF_-123",
-            ),
-			(
-                "https://medal.tv/games/valorant/clips/abcDEF_-123",
-                ProviderId::Medal,
-                "abcDEF_-123",
-                "https://medal.tv/clips/abcDEF_-123",
-            ),
-            (
-                "https://medal.tv/pl/clips/abcDEF_-123",
-                ProviderId::Medal,
-                "abcDEF_-123",
-                "https://medal.tv/clips/abcDEF_-123",
-            ),
-            (
-                "https://medal.tv/pl/games/valorant/clips/abcDEF_-123",
-                ProviderId::Medal,
-                "abcDEF_-123",
-                "https://medal.tv/clips/abcDEF_-123",
-            ),
-            // Outplayed
-            (
-                "https://outplayed.tv/media/abcDEF_-123",
-                ProviderId::Outplayed,
-                "abcDEF_-123",
-                "https://outplayed.tv/media/abcDEF_-123",
-            ),
-            (
-                "https://outplayed.tv/valorant/abcDEF_-123",
-                ProviderId::Outplayed,
-                "abcDEF_-123",
-                "https://outplayed.tv/media/abcDEF_-123",
-            ),
-            // Google Drive
-            (
-				"https://drive.google.com/file/d/1AbCdEfGhIj/view?usp=sharing",
-				ProviderId::GoogleDrive,
-				"1AbCdEfGhIj",
-				"https://drive.google.com/file/d/1AbCdEfGhIj",
-			),
-			(
-				"https://drive.google.com/u/0/file/d/1AbCdEfGhIj/view?usp=sharing",
-				ProviderId::GoogleDrive,
-				"1AbCdEfGhIj",
-				"https://drive.google.com/file/d/1AbCdEfGhIj",
-			),
-			(
-				"https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m?usp=sharing",
-				ProviderId::GoogleDrive,
-				"1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
-				"https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
-			),
-			(
-				"https://drive.google.com/drive/u/0/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m?usp=sharing",
-				ProviderId::GoogleDrive,
-				"1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
-				"https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
-			),
-			(
-				"https://drive.google.com/open?id=1AbCdEfGhIj",
-				ProviderId::GoogleDrive,
-				"1AbCdEfGhIj",
-				"https://drive.google.com/file/d/1AbCdEfGhIj",
-			),
-			(
-				"https://drive.google.com/uc?id=1AbCdEfGhIj",
-				ProviderId::GoogleDrive,
-				"1AbCdEfGhIj",
-				"https://drive.google.com/file/d/1AbCdEfGhIj",
-			),
-            // Mega
-            (
-                "https://mega.nz/file/AbCDeF#GhIjKlMn",
-                ProviderId::Mega,
-                "AbCDeF",
-                "https://mega.nz/file/AbCDeF#GhIjKlMn",
-            ),
-        ];
+        // YouTube
+        (
+            "https://youtube.com/watch?v=xvFZjo5PgG0&si=123456&ab_channel=Foo",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0",
+        ),
+        (
+            "https://youtu.be/xvFZjo5PgG0?si=123456&ab_channel=Foo&t=123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
+        ),
+        (
+            "https://youtu.be/xvFZjo5PgG0?t=123&si=123456&ab_channel=Foo",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
+        ),
+        (
+            "https://www.youtube.com/shorts/xvFZjo5PgG0?si=abc123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0",
+        ),
+        (
+            "https://youtube.com/shorts/xvFZjo5PgG0?t=90&si=abc123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
+        ),
+        (
+            "https://youtube.com/shorts/xvFZjo5PgG0?si=abc123&t=90",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
+        ),
+        (
+            "https://www.youtube.com/live/xvFZjo5PgG0?si=abc123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0",
+        ),
+        (
+            "https://youtube.com/live/xvFZjo5PgG0?start=123&foo=bar",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
+        ),
+        (
+            "https://youtube.com/live/xvFZjo5PgG0?foo=bar&t=123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123",
+        ),
+        (
+            "https://m.youtube.com/shorts/xvFZjo5PgG0?t=90",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90",
+        ),
+        // YouTube (playlist/list)
+        (
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123&si=zzz",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
+        ),
+        (
+            "https://www.youtube.com/watch?list=PLabcDEF_-123&v=xvFZjo5PgG0",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
+        ),
+        (
+            "https://youtu.be/xvFZjo5PgG0?list=PLabcDEF_-123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&list=PLabcDEF_-123",
+        ),
+        (
+            "https://youtu.be/xvFZjo5PgG0?t=123&list=PLabcDEF_-123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123&list=PLabcDEF_-123",
+        ),
+        (
+            "https://www.youtube.com/shorts/xvFZjo5PgG0?list=PLabcDEF_-123&t=90",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=90&list=PLabcDEF_-123",
+        ),
+        (
+            "https://www.youtube.com/live/xvFZjo5PgG0?start=123&list=PLabcDEF_-123",
+            ProviderId::YouTube,
+            "xvFZjo5PgG0",
+            "https://www.youtube.com/watch?v=xvFZjo5PgG0&t=123&list=PLabcDEF_-123",
+        ),
+        // Vimeo
+        (
+            "https://vimeo.com/123456789",
+            ProviderId::Vimeo,
+            "123456789",
+            "https://vimeo.com/123456789",
+        ),
+        (
+            "https://player.vimeo.com/video/123456789",
+            ProviderId::Vimeo,
+            "123456789",
+            "https://vimeo.com/123456789",
+        ),
+        // Twitch
+        (
+            "https://www.twitch.tv/videos/987654321?t=1h2m3s",
+            ProviderId::Twitch,
+            "987654321",
+            "https://www.twitch.tv/videos/987654321?t=1h2m3s",
+        ),
+        (
+            "https://www.twitch.tv/some_channel/video/987654321",
+            ProviderId::Twitch,
+            "987654321",
+            "https://www.twitch.tv/videos/987654321",
+        ),
+        // BiliBili
+        (
+            "https://www.bilibili.com/video/BV1xx411c7mD",
+            ProviderId::BiliBili,
+            "BV1xx411c7mD",
+            "https://www.bilibili.com/video/BV1xx411c7mD",
+        ),
+        // Medal
+        (
+            "https://medal.tv/clips/abcDEF_-123",
+            ProviderId::Medal,
+            "abcDEF_-123",
+            "https://medal.tv/clips/abcDEF_-123",
+        ),
+        (
+            "https://medal.tv/games/valorant/clips/abcDEF_-123",
+            ProviderId::Medal,
+            "abcDEF_-123",
+            "https://medal.tv/clips/abcDEF_-123",
+        ),
+        (
+            "https://medal.tv/pl/clips/abcDEF_-123",
+            ProviderId::Medal,
+            "abcDEF_-123",
+            "https://medal.tv/clips/abcDEF_-123",
+        ),
+        (
+            "https://medal.tv/pl/games/valorant/clips/abcDEF_-123",
+            ProviderId::Medal,
+            "abcDEF_-123",
+            "https://medal.tv/clips/abcDEF_-123",
+        ),
+        // Outplayed
+        (
+            "https://outplayed.tv/media/abcDEF_-123",
+            ProviderId::Outplayed,
+            "abcDEF_-123",
+            "https://outplayed.tv/media/abcDEF_-123",
+        ),
+        (
+            "https://outplayed.tv/valorant/abcDEF_-123",
+            ProviderId::Outplayed,
+            "abcDEF_-123",
+            "https://outplayed.tv/media/abcDEF_-123",
+        ),
+        // Google Drive
+        (
+            "https://drive.google.com/file/d/1AbCdEfGhIj/view?usp=sharing",
+            ProviderId::GoogleDrive,
+            "1AbCdEfGhIj",
+            "https://drive.google.com/file/d/1AbCdEfGhIj",
+        ),
+        (
+            "https://drive.google.com/u/0/file/d/1AbCdEfGhIj/view?usp=sharing",
+            ProviderId::GoogleDrive,
+            "1AbCdEfGhIj",
+            "https://drive.google.com/file/d/1AbCdEfGhIj",
+        ),
+        (
+            "https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m?usp=sharing",
+            ProviderId::GoogleDrive,
+            "1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
+            "https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
+        ),
+        (
+            "https://drive.google.com/drive/u/0/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m?usp=sharing",
+            ProviderId::GoogleDrive,
+            "1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
+            "https://drive.google.com/drive/folders/1NH3sbowKcOP5KOTAfJ4mhaUleUnZgd0m",
+        ),
+        (
+            "https://drive.google.com/open?id=1AbCdEfGhIj",
+            ProviderId::GoogleDrive,
+            "1AbCdEfGhIj",
+            "https://drive.google.com/file/d/1AbCdEfGhIj",
+        ),
+        (
+            "https://drive.google.com/uc?id=1AbCdEfGhIj",
+            ProviderId::GoogleDrive,
+            "1AbCdEfGhIj",
+            "https://drive.google.com/file/d/1AbCdEfGhIj",
+        ),
+        // Mega
+        (
+            "https://mega.nz/file/AbCDeF#GhIjKlMn",
+            ProviderId::Mega,
+            "AbCDeF",
+            "https://mega.nz/file/AbCDeF#GhIjKlMn",
+        ),
+    ];
 
     for (input, provider, id, expected_norm) in cases {
         providers.validate_is_url(input).unwrap_or_else(|e| {
@@ -687,7 +687,8 @@ async fn medal_fetch_metadata_returns_published_at_from_created_ms() {
         twitch_auth: None,
     };
 
-    std::env::set_var("MEDAL_API_BASE_URL", server.base_url());
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("MEDAL_API_BASE_URL", server.base_url()) };
 
     let provider = MedalProvider;
 
@@ -707,7 +708,8 @@ async fn medal_fetch_metadata_returns_published_at_from_created_ms() {
     let expected: DateTime<Utc> = "2009-10-25T06:57:33Z".parse().unwrap();
     assert_eq!(meta.published_at, Some(expected));
 
-    std::env::remove_var("MEDAL_API_BASE_URL");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("MEDAL_API_BASE_URL") };
 }
 
 #[actix_web::test]

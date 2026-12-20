@@ -1,4 +1,4 @@
-use actix_web::{guard, web, HttpRequest, Resource, Route};
+use actix_web::{HttpRequest, Resource, Route, guard, web};
 use std::future::ready;
 
 pub fn redirect_prefix(from: &'static str, to: &'static str) -> Resource {

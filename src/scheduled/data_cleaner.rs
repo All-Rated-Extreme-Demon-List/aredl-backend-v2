@@ -7,7 +7,7 @@ use crate::{
     scheduled::{sleep_until_next, startup_schedule},
     schema::{notifications, shifts, submissions, user_bans, users},
     shifts::{Shift, ShiftStatus},
-    users::{bans::UserBan, User},
+    users::{User, bans::UserBan},
 };
 use chrono::Utc;
 use diesel::prelude::*;

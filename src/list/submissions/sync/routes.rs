@@ -1,13 +1,13 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
-use crate::list::records::Record;
-use crate::list::submissions::sync::{RecordsSync, RecordsSyncProvider};
-use crate::list::submissions::Submission;
 use crate::list::List;
+use crate::list::records::Record;
+use crate::list::submissions::Submission;
+use crate::list::submissions::sync::{RecordsSync, RecordsSyncProvider};
 use crate::providers::ProvidersAppState;
 use crate::users::User;
-use actix_web::{post, web, HttpResponse};
+use actix_web::{HttpResponse, post, web};
 use std::sync::Arc;
 use utoipa::{OpenApi, ToSchema};
 

@@ -2,7 +2,7 @@ use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::users::me::settings::{ClanNotifications, UserSettings, UserSettingsUpdate};
-use actix_web::{get, patch, web, HttpResponse};
+use actix_web::{HttpResponse, get, patch, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

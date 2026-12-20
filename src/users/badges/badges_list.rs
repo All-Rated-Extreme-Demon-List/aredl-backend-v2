@@ -1,4 +1,4 @@
-use crate::list::{bounty::BountyType, List};
+use crate::list::{List, bounty::BountyType};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fmt;

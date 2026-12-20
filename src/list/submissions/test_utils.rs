@@ -4,7 +4,7 @@ use {
         app_data::db::DbAppState,
         list::{
             levels::test_utils::create_test_level,
-            submissions::{history::SubmissionHistory, Submission, SubmissionStatus},
+            submissions::{Submission, SubmissionStatus, history::SubmissionHistory},
         },
         schema::{submission_history, submissions},
         users::test_utils::create_test_user,

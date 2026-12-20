@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::levels::test_utils::create_test_level_with_record,
         roles::test_utils::{add_user_to_role, create_test_hidden_role, create_test_role},
         test_utils::*,
@@ -151,9 +151,11 @@ async fn get_profile_includes_badges_and_featured_badge() {
 
     let body: serde_json::Value = read_body_json(profile_resp).await;
     assert_eq!(body["featured_badge_code"], badge_code);
-    assert!(body["badges"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|badge| badge["badge_code"] == badge_code));
+    assert!(
+        body["badges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|badge| badge["badge_code"] == badge_code)
+    );
 }

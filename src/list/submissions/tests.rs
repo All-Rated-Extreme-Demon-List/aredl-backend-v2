@@ -1,20 +1,21 @@
 #[cfg(test)]
 use {
-    crate::users::test_utils::create_test_user_with_priority_submissions,
     crate::users::AccountStatus,
+    crate::users::test_utils::create_test_user_with_priority_submissions,
     crate::{
-        auth::{create_test_token, oauth::OAuthProvider, Permission},
+        auth::{Permission, create_test_token, oauth::OAuthProvider},
         clans::test_utils::{create_test_clan, create_test_clan_member},
         list::{
             bounty::test_utils::create_test_bounty,
             levels::{
-                test_utils::{create_test_level, set_test_level_status},
                 LevelStatus,
+                test_utils::{create_test_level, set_test_level_status},
             },
             records::test_utils::{
                 create_test_record, get_test_record, get_test_record_for_level_and_user,
             },
             submissions::{
+                SubmissionResolved, SubmissionStatus,
                 status::SubmissionsEnabled,
                 test_utils::{
                     create_priority_queue_order_test_submissions,
@@ -26,27 +27,26 @@ use {
                     set_test_submission_status, set_test_submission_video_url,
                     set_test_submissions_raw_url,
                 },
-                SubmissionResolved, SubmissionStatus,
             },
         },
         providers::{
-            context::{google::new_google_context, ProviderContext},
+            ProvidersAppState,
+            context::{ProviderContext, google::new_google_context},
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
             test_utils::{
                 clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
                 seed_oauth_token, set_oauth_env,
             },
-            ProvidersAppState,
         },
         shifts::{
-            test_utils::{create_test_shift, get_test_shift, set_test_shift_target_count},
             ShiftStatus,
+            test_utils::{create_test_shift, get_test_shift, set_test_shift_target_count},
         },
         test_utils::*,
         users::me::{
-            notifications::{test_utils::count_test_notifications, Notification, NotificationType},
-            settings::{test_utils::set_test_clan_notifications, ClanNotifications},
+            notifications::{Notification, NotificationType, test_utils::count_test_notifications},
+            settings::{ClanNotifications, test_utils::set_test_clan_notifications},
         },
         users::test_utils::{
             create_test_auditor, create_test_full_reviewer, create_test_hidden_reviewer,
@@ -60,7 +60,7 @@ use {
     serde_json::json,
     serial_test::serial,
     std::sync::Arc,
-    tokio::time::{sleep, timeout, Duration},
+    tokio::time::{Duration, sleep, timeout},
     uuid::Uuid,
 };
 
@@ -281,11 +281,13 @@ async fn resolved_find_own() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|s| s["id"] == submission.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == submission.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -1004,8 +1006,8 @@ async fn claim_submission_without_raw_footage_permission_skips_raw_submissions()
 }
 
 #[actix_web::test]
-async fn claim_submission_without_raw_footage_permission_returns_no_content_when_only_raw_available(
-) {
+async fn claim_submission_without_raw_footage_permission_returns_no_content_when_only_raw_available()
+ {
     let (app, db, auth, _) = init_test_app().await;
     let (reviewer, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;
     let (submitter, _) = create_test_user(&db, None).await;
@@ -1077,8 +1079,8 @@ async fn patch_submission_without_raw_footage_permission_cannot_edit_unclaimed_r
 }
 
 #[actix_web::test]
-async fn patch_submission_requires_claim_or_non_self_claimed_edit_permission_for_unclaimed_under_consideration_submission(
-) {
+async fn patch_submission_requires_claim_or_non_self_claimed_edit_permission_for_unclaimed_under_consideration_submission()
+ {
     let (app, db, auth, _) = init_test_app().await;
     let (reviewer, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;
     let (submitter, _) = create_test_user(&db, None).await;
@@ -1145,8 +1147,8 @@ async fn patch_submission_assigned_reviewer_can_edit_claimed_submission_without_
 }
 
 #[actix_web::test]
-async fn patch_submission_requires_non_self_claimed_edit_permission_when_assigned_to_another_reviewer(
-) {
+async fn patch_submission_requires_non_self_claimed_edit_permission_when_assigned_to_another_reviewer()
+ {
     let (app, db, auth, _) = init_test_app().await;
     let (reviewer, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;
     let (other_reviewer, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;
@@ -1476,7 +1478,9 @@ async fn post_submission_duplicate_level() {
     assert_error_response!(
         resp,
         StatusCode::CONFLICT,
-        Some("You already have a submission for this level; Please update your existing submission instead."),
+        Some(
+            "You already have a submission for this level; Please update your existing submission instead."
+        ),
     );
 }
 
@@ -2300,7 +2304,7 @@ async fn patch_submission_requires_claim_or_non_self_claimed_edit_permission() {
 
 #[test]
 fn completion_time_matches_selected_list() {
-    use crate::list::{submissions::Submission, List};
+    use crate::list::{List, submissions::Submission};
 
     Submission::validate_completion_time(List::Classic, None).unwrap();
     assert!(Submission::validate_completion_time(List::Classic, Some(1234)).is_err());
@@ -2335,10 +2339,12 @@ fn submission_response_omits_absent_completion_time() {
         "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"
     });
     let mut submission: Submission = serde_json::from_value(value).unwrap();
-    assert!(serde_json::to_value(&submission)
-        .unwrap()
-        .get("completion_time")
-        .is_none());
+    assert!(
+        serde_json::to_value(&submission)
+            .unwrap()
+            .get("completion_time")
+            .is_none()
+    );
     submission.completion_time = Some(1234);
     assert_eq!(
         serde_json::to_value(&submission).unwrap()["completion_time"],

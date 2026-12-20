@@ -1,5 +1,5 @@
 use crate::app_data::{
-    auth::{init_app_state as auth_init_app_state, AuthAppState},
+    auth::{AuthAppState, init_app_state as auth_init_app_state},
     db::DbAppState,
     providers::init_app_state as providers_init_app_state,
 };
@@ -9,22 +9,22 @@ use actix_http::{Request, StatusCode};
 #[cfg(test)]
 use {crate::providers::ProvidersAppState, tokio::sync::broadcast::Sender};
 
+use actix_web::{App, test, web::Data};
 use actix_web::{
+    Error,
     body::BoxBody,
     dev::{Service, ServiceRequest, ServiceResponse, Transform},
-    Error,
 };
-use actix_web::{test, web::Data, App};
 
 use actix_web::middleware::NormalizePath;
-use futures_util::future::{ready, LocalBoxFuture, Ready};
-use serde_json::{from_slice, Value};
+use futures_util::future::{LocalBoxFuture, Ready, ready};
+use serde_json::{Value, from_slice};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing_actix_web::TracingLogger;
 
 use crate::{
-    app_data::db::init_test_db_state, notifications::WebsocketNotification, AppRootSpanBuilder,
+    AppRootSpanBuilder, app_data::db::init_test_db_state, notifications::WebsocketNotification,
 };
 
 pub struct BoxResponse;
@@ -219,7 +219,7 @@ pub async fn check_error_response(
 
 #[macro_export]
 macro_rules! assert_error_response {
-    ($resp:expr, $expected_status:expr, $expected_message:expr $(,)?) => {{
+    ($resp:expr_2021, $expected_status:expr_2021, $expected_message:expr_2021 $(,)?) => {{
         match $crate::test_utils::check_error_response($resp, $expected_status, $expected_message)
             .await
         {

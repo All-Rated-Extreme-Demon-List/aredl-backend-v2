@@ -1,11 +1,11 @@
 use crate::app_data::db::DbAppState;
 use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
+use crate::list::List;
 use crate::list::levels::history::{HistoryLevelFullResolved, HistoryLevelResponse};
 use crate::list::levels::id_resolver::resolve_level_id;
 use crate::list::levels::routes::LevelPath;
-use crate::list::List;
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

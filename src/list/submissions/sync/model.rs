@@ -8,9 +8,9 @@ use crate::{
     app_data::db::DbConnection,
     error_handler::ApiError,
     list::{
-        levels::LevelStatus,
-        submissions::{sync::pemonlist::Pemonlist, Submission, SubmissionStatus},
         List,
+        levels::LevelStatus,
+        submissions::{Submission, SubmissionStatus, sync::pemonlist::Pemonlist},
     },
     schema::{levels, submissions},
     users::User,

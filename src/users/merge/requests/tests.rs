@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
             levels::test_utils::create_test_level_with_record,
             records::test_utils::test_records_for_user,
@@ -214,7 +214,9 @@ async fn create_merge_request_rejects_non_placeholder_user() {
     assert_error_response!(
         resp,
         StatusCode::CONFLICT,
-        Some("You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server."),
+        Some(
+            "You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server."
+        ),
     );
 }
 
@@ -243,7 +245,9 @@ async fn create_merge_request_rejects_duplicate_submission() {
     assert_error_response!(
         resp,
         StatusCode::CONFLICT,
-        Some("You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."),
+        Some(
+            "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."
+        ),
     );
 }
 
@@ -267,11 +271,13 @@ async fn list_merge_requests() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success(), "status is {}", resp.status());
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|r| r["id"] == merge.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == merge.to_string())
+    );
 }
 
 #[actix_web::test]

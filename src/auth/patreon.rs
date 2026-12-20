@@ -1,7 +1,7 @@
 use crate::app_data::db::DbAppState;
-use crate::auth::oauth::OAuthProvider;
-use crate::auth::oauth::{exchange_oauth_code, OAuthCallbackQuery, OAuthRequestData};
 use crate::auth::OAuthOptions;
+use crate::auth::oauth::OAuthProvider;
+use crate::auth::oauth::{OAuthCallbackQuery, OAuthRequestData, exchange_oauth_code};
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::get_secret;
@@ -10,7 +10,7 @@ use crate::schema::oauth_connected_accounts;
 use crate::utils::patreon::grant_patreon_plus;
 use actix_http::header;
 use actix_web::web::Json;
-use actix_web::{get, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, post, web};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use url::Url;

@@ -6,11 +6,11 @@ use crate::get_secret;
 use crate::schema::oauth_tokens;
 
 use base64::{
-    engine::general_purpose::STANDARD, engine::general_purpose::URL_SAFE_NO_PAD, Engine as _,
+    Engine as _, engine::general_purpose::STANDARD, engine::general_purpose::URL_SAFE_NO_PAD,
 };
 use chacha20poly1305::{
-    aead::{Aead as _, Generate as _, KeyInit as _, Payload},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead as _, Generate as _, KeyInit as _, Payload},
 };
 use chrono::{Duration as ChronoDuration, Utc};
 use serde::Deserialize;

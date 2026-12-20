@@ -1,10 +1,10 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
-use crate::list::records::Record;
 use crate::list::List;
+use crate::list::records::Record;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::{records, users};
-use crate::users::{user_ilike_filter, AccountStatus, BaseUser, ExtendedBaseUser};
+use crate::users::{AccountStatus, BaseUser, ExtendedBaseUser, user_ilike_filter};
 use chrono::{DateTime, Utc};
 use diesel::dsl::count;
 use serde::{Deserialize, Serialize};

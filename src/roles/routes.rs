@@ -1,8 +1,8 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, Permission, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
-use crate::roles::{permissions, users, Role, RoleCreate, RoleResolved, RoleUpdate};
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use crate::roles::{Role, RoleCreate, RoleResolved, RoleUpdate, permissions, users};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;

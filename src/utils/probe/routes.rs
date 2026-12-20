@@ -1,4 +1,4 @@
-use actix_web::{post, web, HttpResponse};
+use actix_web::{HttpResponse, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

@@ -8,15 +8,18 @@ use {
     },
     chrono::{DateTime, Utc},
     diesel::prelude::*,
-    httpmock::{prelude::*, Mock},
+    httpmock::{Mock, prelude::*},
 };
 
 #[cfg(test)]
 fn set_token_encryption_env() {
-    std::env::set_var(
-        "OAUTH_TOKEN_ENCRYPTION_KEY",
-        "l/ai+o6bpEWvvdzYuiIHbbN5TeQo8pMaqbZ3u1bvEa4=",
-    );
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe {
+        std::env::set_var(
+            "OAUTH_TOKEN_ENCRYPTION_KEY",
+            "l/ai+o6bpEWvvdzYuiIHbbN5TeQo8pMaqbZ3u1bvEa4=",
+        )
+    };
 }
 
 #[cfg(test)]
@@ -92,7 +95,8 @@ pub fn set_oauth_env(provider: OAuthProvider, server_base: &str) {
         ),
     };
 
-    std::env::set_var(env_key, value);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var(env_key, value) };
 }
 
 #[cfg(test)]
@@ -104,10 +108,12 @@ pub fn clear_oauth_env(provider: OAuthProvider) {
         OAuthProvider::Twitch => "TWITCH_OAUTH_CLIENT_CONFIG",
     };
 
-    std::env::remove_var(env_key);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var(env_key) };
 
     if provider != OAuthProvider::Discord {
-        std::env::remove_var("OAUTH_TOKEN_ENCRYPTION_KEY");
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("OAUTH_TOKEN_ENCRYPTION_KEY") };
     }
 }
 

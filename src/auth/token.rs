@@ -5,7 +5,7 @@ use crate::users::{AccountStatus, User};
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
 use diesel::result::Error as DieselError;
 use jsonwebtoken::{
-    decode, encode, errors::ErrorKind, Algorithm, DecodingKey, EncodingKey, Header, Validation,
+    Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode, errors::ErrorKind,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -107,7 +107,7 @@ pub fn check_token_valid(
     let token_issue_time = match Utc.timestamp_opt(token_claims.iat, 0) {
         chrono::LocalResult::Single(dt) => dt,
         chrono::LocalResult::Ambiguous(..) | chrono::LocalResult::None => {
-            return Err(ApiError::Unauthorized("Invalid token issue time"))
+            return Err(ApiError::Unauthorized("Invalid token issue time"));
         }
     };
 

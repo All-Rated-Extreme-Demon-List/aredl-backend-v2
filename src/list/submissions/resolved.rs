@@ -10,10 +10,10 @@ use crate::{
     page_helper::{PageQuery, Paginated},
     roles::ReviewerVisibility,
     schema::{levels, records, submission_history, submissions, users},
-    users::{user_filter, ExtendedBaseUser},
+    users::{ExtendedBaseUser, user_filter},
 };
-use diesel::dsl::{auto_type, AliasedFields, AsSelect, Nullable};
-use diesel::{dsl::count, pg::Pg, Selectable};
+use diesel::dsl::{AliasedFields, AsSelect, Nullable, auto_type};
+use diesel::{Selectable, dsl::count, pg::Pg};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;

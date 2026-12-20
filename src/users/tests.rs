@@ -4,10 +4,9 @@ use {
     crate::{
         audit::AuditAction,
         auth::{
-            create_test_token,
+            Permission, create_test_token,
             oauth::OAuthProvider,
             test_utils::{create_test_auth_token, seed_connected_account, seed_oauth_request},
-            Permission,
         },
         clans::test_utils::{
             count_test_clan_members, create_named_test_clan, create_test_clan,
@@ -20,11 +19,11 @@ use {
                 create_test_record, get_test_record, set_test_record_verification,
             },
             submissions::{
+                SubmissionStatus,
                 test_utils::{
                     create_test_submission, get_test_submission, latest_test_submission_history,
                     set_test_submission_locked, set_test_submission_raw_url_status_and_reviewer,
                 },
-                SubmissionStatus,
             },
         },
         roles::test_utils::{
@@ -32,13 +31,13 @@ use {
         },
         test_utils::{assert_error_response, init_test_app},
         users::{
+            AccountStatus, User, UserUpsert,
             test_utils::{
                 create_test_user, create_test_user_with_permissions, get_test_user,
                 get_test_user_data_state, latest_audit_entry_for_user,
                 set_test_user_account_status, set_test_user_discord_id,
                 set_test_user_discord_profile,
             },
-            AccountStatus, User, UserUpsert,
         },
     },
     actix_http::StatusCode,
@@ -888,11 +887,13 @@ async fn list_users_with_filters() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
     let users: serde_json::Value = read_body_json(resp).await;
-    assert!(users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|u| u["id"] == placeholder_id.to_string()));
+    assert!(
+        users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["id"] == placeholder_id.to_string())
+    );
 
     let req = test::TestRequest::get()
         .uri(&format!("/users?name_filter=%{name}%&per_page=1&page=1"))
@@ -917,11 +918,13 @@ async fn list_users_with_discord_id_filter() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
     let users: serde_json::Value = read_body_json(resp).await;
-    assert!(users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|user| user["id"] == user_id.to_string()));
+    assert!(
+        users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|user| user["id"] == user_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -944,16 +947,20 @@ async fn list_users_with_account_status_filter() {
     assert!(resp.status().is_success());
     let users: serde_json::Value = read_body_json(resp).await;
 
-    assert!(users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|user| user["id"] == banned_user_id.to_string()));
-    assert!(!users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|user| user["id"] == other_user_id.to_string()));
+    assert!(
+        users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|user| user["id"] == banned_user_id.to_string())
+    );
+    assert!(
+        !users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|user| user["id"] == other_user_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -972,16 +979,20 @@ async fn list_users_hides_banned_users_for_unauthenticated_requests() {
     assert!(resp.status().is_success());
     let users: serde_json::Value = read_body_json(resp).await;
 
-    assert!(!users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|user| user["id"] == banned_user_id.to_string()));
-    assert!(!users["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|user| user["id"] == other_user_id.to_string()));
+    assert!(
+        !users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|user| user["id"] == banned_user_id.to_string())
+    );
+    assert!(
+        !users["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|user| user["id"] == other_user_id.to_string())
+    );
 }
 
 #[actix_web::test]

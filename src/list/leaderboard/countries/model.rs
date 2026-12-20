@@ -1,8 +1,8 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
+use crate::list::List;
 use crate::list::leaderboard::LeaderboardOrder;
 use crate::list::levels::BaseLevel;
-use crate::list::List;
 use crate::scheduled::refresh_matviews::MatviewRefreshLog;
 use crate::schema::{country_leaderboard, levels, matview_refresh_log};
 use chrono::Utc;

@@ -1,15 +1,15 @@
-use crate::list::statistics::submissions::daily::ResolvedDailyStats;
 use crate::list::List;
+use crate::list::statistics::submissions::daily::ResolvedDailyStats;
 use crate::{
     app_data::db::DbAppState,
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
     list::statistics::submissions::daily::{
-        stats_mod_leaderboard, DailyStatsPage, ResolvedLeaderboardRow,
+        DailyStatsPage, ResolvedLeaderboardRow, stats_mod_leaderboard,
     },
     page_helper::{PageQuery, Paginated},
 };
-use actix_web::{get, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, post, web};
 use chrono::NaiveDate;
 use serde::Deserialize;
 use std::sync::Arc;

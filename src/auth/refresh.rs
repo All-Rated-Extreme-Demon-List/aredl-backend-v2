@@ -4,7 +4,7 @@ use crate::auth::token::UserClaims;
 use crate::auth::token::{self, check_token_valid};
 use crate::error_handler::ApiError;
 use actix_http::header;
-use actix_web::{get, web, HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, get, web};
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
 use serde::Serialize;
 use std::sync::Arc;

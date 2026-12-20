@@ -6,18 +6,18 @@ use {
     },
     crate::{
         auth::{
-            create_test_token, oauth::OAuthProvider, test_utils::seed_connected_account, Permission,
+            Permission, create_test_token, oauth::OAuthProvider, test_utils::seed_connected_account,
         },
         list::{
+            List,
             levels::test_utils::{create_test_level, create_test_level_for_list},
             submissions::{
+                SubmissionStatus,
                 test_utils::{
                     create_test_submission, create_test_submission_for_list,
                     set_test_submission_status, test_submission_priorities,
                 },
-                SubmissionStatus,
             },
-            List,
         },
         roles::test_utils::{
             add_user_to_role, create_test_role_with_desc, create_test_role_with_permission,
@@ -25,9 +25,9 @@ use {
         },
         test_utils::{assert_error_response, init_test_app},
         users::{
+            AccountStatus,
             bans::test_utils::{create_test_ban, get_test_ban, set_test_ban_to_expire},
             test_utils::{create_test_user, get_test_user, set_test_user_preferred_account_status},
-            AccountStatus,
         },
     },
     actix_web::{http::StatusCode, test},
@@ -141,7 +141,9 @@ async fn matview_refresh_rejects_unknown_view() {
     assert_error_response!(
         response,
         StatusCode::BAD_REQUEST,
-        Some("Query deserialize error: unknown variant `users`, expected one of `user_leaderboard`, `country_leaderboard`, `clans_leaderboard`, `country_created_levels`, `clans_created_levels`, `record_totals`, `submission_totals`")
+        Some(
+            "Query deserialize error: unknown variant `users`, expected one of `user_leaderboard`, `country_leaderboard`, `clans_leaderboard`, `country_created_levels`, `clans_created_levels`, `record_totals`, `submission_totals`"
+        )
     );
 }
 

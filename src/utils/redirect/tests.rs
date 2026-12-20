@@ -2,8 +2,9 @@
 use {
     super::redirect_prefix,
     actix_web::{
-        http::{header, StatusCode},
-        test, web, App,
+        App,
+        http::{StatusCode, header},
+        test, web,
     },
 };
 

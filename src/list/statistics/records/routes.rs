@@ -3,9 +3,9 @@ use crate::{
     app_data::db::DbAppState,
     cache_control::CacheController,
     error_handler::ApiError,
-    list::statistics::records::{total_records, ResolvedLevelTotalRecordsRow},
+    list::statistics::records::{ResolvedLevelTotalRecordsRow, total_records},
 };
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

@@ -1,6 +1,6 @@
 use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
-use crate::auth::permission;
 use crate::auth::Permission;
+use crate::auth::permission;
 use crate::error_handler::ApiError;
 use crate::schema::{role_permissions, roles, user_roles, users};
 use crate::users::BaseUser;

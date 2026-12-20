@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         clans::test_utils::{
             count_test_clan_members, create_test_clan, create_test_clan_member,
             set_test_clan_member_timestamps, test_clan_member, test_clan_member_user_ids,
@@ -50,11 +50,13 @@ async fn list_members() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success());
     let members: serde_json::Value = read_body_json(resp).await;
-    assert!(members
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|m| m["id"].as_str().unwrap() == user_id.to_string()));
+    assert!(
+        members
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"].as_str().unwrap() == user_id.to_string())
+    );
 }
 
 #[actix_web::test]

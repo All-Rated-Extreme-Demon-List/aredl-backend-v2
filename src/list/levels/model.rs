@@ -1,13 +1,13 @@
 use crate::app_data::db::DbConnection;
 use crate::audit::{AuditEntityType, Auditable};
 use crate::error_handler::ApiError;
+use crate::list::List;
 use crate::list::levels::custom_copies::LevelCustomCopy;
 use crate::list::levels::records::LevelResolvedRecord;
 use crate::list::levels::updates::{LevelUpdateEntry, LevelUpdateEntryQueryOptions};
 use crate::list::packs::PackWithTierResolved;
 use crate::list::records::Record;
 use crate::list::tags::Tag;
-use crate::list::List;
 use crate::schema::{
     clan_members, level_tags, levels, position_history, position_history_full_view, records, users,
 };

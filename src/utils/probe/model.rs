@@ -54,7 +54,7 @@ impl<'a> ExifInfo<'a> {
             JsonValue::Array(array) => array.first()?.as_object()?,
             JsonValue::Object(object) => object,
             JsonValue::Null | JsonValue::Bool(_) | JsonValue::Number(_) | JsonValue::String(_) => {
-                return None
+                return None;
             }
         };
 

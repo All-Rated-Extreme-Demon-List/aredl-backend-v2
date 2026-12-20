@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
             levels::test_utils::create_test_level, levels::updates::test_utils::create_test_update,
         },
@@ -146,6 +146,8 @@ async fn create_update_requires_level_updates_modify() {
     assert_error_response!(
         resp,
         StatusCode::FORBIDDEN,
-        Some("You do not have the required permission (level_updates_modify) to access this endpoint"),
+        Some(
+            "You do not have the required permission (level_updates_modify) to access this endpoint"
+        ),
     );
 }

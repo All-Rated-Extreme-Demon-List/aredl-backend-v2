@@ -32,7 +32,7 @@ mod utils;
 use crate::app_data::{auth as auth_data, db};
 use crate::cache_control::CacheController;
 use crate::docs::ApiDoc;
-use crate::error_handler::{configure_extractor_errors, ConfigError, StartupError};
+use crate::error_handler::{ConfigError, StartupError, configure_extractor_errors};
 use crate::scheduled::{
     data_cleaner::start_data_cleaner, refresh_discord_avatars::start_discord_avatars_refresher,
     refresh_level_data::start_level_data_refresher, refresh_matviews::start_matviews_refresher,
@@ -40,11 +40,11 @@ use crate::scheduled::{
 };
 use actix_cors::Cors;
 use actix_http::StatusCode;
+use actix_web::Error;
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::middleware::NormalizePath;
-use actix_web::Error;
-use actix_web::{web, App, HttpServer};
+use actix_web::{App, HttpServer, web};
 use actix_web_prom::PrometheusMetricsBuilder;
 
 use dotenvy::dotenv;
@@ -55,9 +55,9 @@ use std::fs;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing::Span;
-use tracing_actix_web::{root_span, DefaultRootSpanBuilder, RootSpanBuilder, TracingLogger};
-use tracing_subscriber::fmt::format::FmtSpan;
+use tracing_actix_web::{DefaultRootSpanBuilder, RootSpanBuilder, TracingLogger, root_span};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use users::avatar::AvatarRefresher;
 use utoipa::OpenApi as _;
 use utoipa_rapidoc::RapiDoc;
@@ -183,12 +183,13 @@ async fn main() -> Result<(), StartupError> {
             )
     });
 
-    server = if let Some(listener) = listenfd.take_tcp_listener(0)? {
-        server.listen(listener)?
-    } else {
-        let host = get_secret("HOST")?;
-        let port = get_secret("PORT")?;
-        server.bind(format!("{host}:{port}"))?
+    server = match listenfd.take_tcp_listener(0)? {
+        Some(listener) => server.listen(listener)?,
+        _ => {
+            let host = get_secret("HOST")?;
+            let port = get_secret("PORT")?;
+            server.bind(format!("{host}:{port}"))?
+        }
     };
 
     server.run().await?;

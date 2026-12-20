@@ -4,7 +4,7 @@ use crate::auth::token::{self, check_token_valid};
 use crate::error_handler::ApiError;
 use crate::schema::users;
 use actix_http::header;
-use actix_web::{post, web, HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, post, web};
 use chrono::Utc;
 use std::sync::Arc;
 use utoipa::OpenApi;

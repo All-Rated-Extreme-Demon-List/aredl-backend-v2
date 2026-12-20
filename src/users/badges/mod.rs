@@ -10,4 +10,4 @@ pub use model::*;
 pub use progress::{
     BadgeProgressStatistics, UserBadgeProgress, UserBadgeProgressResolved, UserBadgeWithProgress,
 };
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

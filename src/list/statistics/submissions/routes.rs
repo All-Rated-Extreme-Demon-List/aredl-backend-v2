@@ -1,14 +1,14 @@
 use crate::list::List;
 use std::sync::Arc;
 
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use utoipa::OpenApi;
 
 use crate::{
     app_data::db::DbAppState,
     cache_control::CacheController,
     error_handler::ApiError,
-    list::statistics::submissions::{daily, total_submissions, ResolvedQueueLevelSubmissionsRow},
+    list::statistics::submissions::{ResolvedQueueLevelSubmissionsRow, daily, total_submissions},
 };
 
 #[utoipa::path(

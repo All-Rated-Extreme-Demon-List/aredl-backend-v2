@@ -6,7 +6,7 @@ use crate::{
     list::List,
     page_helper::{PageQuery, Paginated},
 };
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

@@ -11,7 +11,7 @@ use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::{merge_requests, users};
 use crate::users::me::notifications::{Notification, NotificationType};
 use crate::users::merge::merge_users;
-use crate::users::{user_filter, BaseUser};
+use crate::users::{BaseUser, user_filter};
 
 use diesel::prelude::*;
 #[derive(Serialize, Deserialize, Debug, ToSchema, Insertable, AsChangeset)]
@@ -183,7 +183,9 @@ impl MergeRequest {
 
         if let Some((_user_id, is_placeholder)) = secondary_user_data {
             if !is_placeholder {
-                return Err(ApiError::Conflict("You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server."));
+                return Err(ApiError::Conflict(
+                    "You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server.",
+                ));
             }
         } else {
             return Err(ApiError::NotFound("The secondary user does not exist."));
@@ -198,8 +200,8 @@ impl MergeRequest {
         if let Some(existing) = existing_request {
             if !existing.is_rejected {
                 return Err(ApiError::Conflict(
-					"You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
-				));
+                    "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
+                ));
             }
         }
 

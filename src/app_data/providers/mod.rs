@@ -7,4 +7,4 @@ pub mod test_utils;
 mod tests;
 
 pub use model::ContentDataLocation;
-pub use state::{init_app_state, ProvidersAppState};
+pub use state::{ProvidersAppState, init_app_state};

@@ -2,11 +2,11 @@
 use {
     crate::{
         app_data::providers::{
-            context::{google::new_google_context, ProviderContext},
+            context::{ProviderContext, google::new_google_context},
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
         },
-        auth::{create_test_token, oauth::OAuthProvider, Permission},
+        auth::{Permission, create_test_token, oauth::OAuthProvider},
         list::{
             bounty::test_utils::{
                 count_test_bounty_completions, create_test_bounty, create_test_bounty_completion,
@@ -19,11 +19,11 @@ use {
             },
         },
         providers::{
+            ProvidersAppState,
             test_utils::{
                 clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
                 seed_oauth_token, set_oauth_env,
             },
-            ProvidersAppState,
         },
         test_utils::*,
         users::test_utils::{create_test_full_reviewer, create_test_user},
@@ -35,7 +35,7 @@ use {
     serde_json::json,
     serial_test::serial,
     std::sync::Arc,
-    tokio::time::{sleep, Duration},
+    tokio::time::{Duration, sleep},
     uuid::Uuid,
 };
 

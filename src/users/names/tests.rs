@@ -1,8 +1,8 @@
 #[cfg(test)]
 use {
     crate::{
-        roles::test_utils::{create_test_hidden_role_with_user, create_test_role_with_user},
         roles::RoleResolved,
+        roles::test_utils::{create_test_hidden_role_with_user, create_test_role_with_user},
         test_utils::init_test_app,
     },
     actix_web::{

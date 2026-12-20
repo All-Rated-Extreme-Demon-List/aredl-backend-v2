@@ -2,7 +2,7 @@
 use {
     crate::app_data::db::DbAppState,
     crate::auth::oauth::OAuthProvider,
-    crate::auth::token::{create_token, UserClaims},
+    crate::auth::token::{UserClaims, create_token},
     crate::schema::{
         oauth_connected_accounts, oauth_requests,
         users::dsl::{access_valid_after, id as user_id_col, users},

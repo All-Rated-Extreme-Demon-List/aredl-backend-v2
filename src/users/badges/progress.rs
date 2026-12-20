@@ -1,11 +1,11 @@
 use super::{
-    badges_list::{AvailableBadges, BadgeRule, PackTier, TagBadgeMode, NLW_TIERS},
+    badges_list::{AvailableBadges, BadgeRule, NLW_TIERS, PackTier, TagBadgeMode},
     statistics::UserStatistics,
 };
 use crate::{
     app_data::db::DbConnection,
     error_handler::ApiError,
-    list::{bounty::BountyType, List},
+    list::{List, bounty::BountyType},
     schema::user_badge_progress,
 };
 use chrono::{DateTime, Utc};

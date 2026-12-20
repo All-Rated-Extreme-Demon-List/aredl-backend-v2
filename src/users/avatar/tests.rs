@@ -1,4 +1,4 @@
-use crate::auth::{create_test_token, oauth::OAuthProvider, Permission};
+use crate::auth::{Permission, create_test_token, oauth::OAuthProvider};
 use crate::providers::test_utils::{clear_oauth_env, set_oauth_env};
 use crate::test_utils::{assert_error_response, init_test_app};
 use crate::users::test_utils::{create_test_user, get_test_user, set_test_user_discord_id};
@@ -12,7 +12,8 @@ use serial_test::serial;
 async fn refresh_updates_target_and_rate_limit_is_respected() {
     let server = MockServer::start_async().await;
     set_oauth_env(OAuthProvider::Discord, &server.base_url());
-    std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token") };
     let mock = server.mock_async(|when, then| {
         when.method(GET).path("/api/v10/users/123");
         then.status(200)
@@ -60,7 +61,8 @@ async fn refresh_updates_target_and_rate_limit_is_respected() {
     assert_error_response!(response, StatusCode::TOO_MANY_REQUESTS, None);
     mock.assert_calls_async(1).await;
     clear_oauth_env(OAuthProvider::Discord);
-    std::env::remove_var("DISCORD_BOT_TOKEN");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("DISCORD_BOT_TOKEN") };
 }
 
 #[actix_web::test]
@@ -68,7 +70,8 @@ async fn refresh_updates_target_and_rate_limit_is_respected() {
 async fn refresh_fails_for_user_without_discord() {
     let server = MockServer::start_async().await;
     set_oauth_env(OAuthProvider::Discord, &server.base_url());
-    std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token") };
     let (app, db, auth, _) = init_test_app().await;
     let (user_id, _) = create_test_user(&db, None).await;
     let token =
@@ -87,5 +90,6 @@ async fn refresh_fails_for_user_without_discord() {
         Some("User has no linked Discord account")
     );
     clear_oauth_env(OAuthProvider::Discord);
-    std::env::remove_var("DISCORD_BOT_TOKEN");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("DISCORD_BOT_TOKEN") };
 }

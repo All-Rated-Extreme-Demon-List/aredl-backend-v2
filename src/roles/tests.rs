@@ -1,18 +1,18 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, permission, Permission},
+        auth::{Permission, create_test_token, permission},
         roles::{
+            Role, RoleResolved,
             test_utils::{
                 add_user_to_role, create_test_role, create_test_role_inheriting,
                 create_test_role_with_permission,
             },
-            Role, RoleResolved,
         },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::{
-            create_test_full_reviewer, create_test_hidden_reviewer, create_test_user,
-            create_test_user_with_permissions, TEST_STAFF_ROLE_PRIVILEGE_LEVEL,
+            TEST_STAFF_ROLE_PRIVILEGE_LEVEL, create_test_full_reviewer,
+            create_test_hidden_reviewer, create_test_user, create_test_user_with_permissions,
         },
     },
     actix_http::StatusCode,

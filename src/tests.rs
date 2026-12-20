@@ -6,7 +6,7 @@ use {
         page_helper::{PageQuery, Paginated},
         test_utils::assert_error_response,
     },
-    actix_web::{error::ErrorForbidden, http::header, test, web, App, HttpResponse},
+    actix_web::{App, HttpResponse, error::ErrorForbidden, http::header, test, web},
 };
 
 #[test]

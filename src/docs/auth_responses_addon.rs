@@ -1,7 +1,7 @@
 use super::utils::{add_error_example, add_error_response, operations};
-use serde_json::{json, Value};
-use utoipa::openapi::OpenApi;
+use serde_json::{Value, json};
 use utoipa::Modify;
+use utoipa::openapi::OpenApi;
 
 // register error responses to routes that load/require authentication
 pub(super) struct AuthResponsesAddon;
@@ -66,8 +66,13 @@ impl Modify for AuthResponsesAddon {
                             .flatten()
                             .filter_map(Value::as_str)
                         {
-                            add_error_example(content, &format!("missing_{permission}"),
-                                &format!("You do not have the required permission ({permission}) to access this endpoint"));
+                            add_error_example(
+                                content,
+                                &format!("missing_{permission}"),
+                                &format!(
+                                    "You do not have the required permission ({permission}) to access this endpoint"
+                                ),
+                            );
                         }
                     }
                 }

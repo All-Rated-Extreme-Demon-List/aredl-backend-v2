@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
 use crate::{
     app_data::db::DbAppState,
-    auth::{connected_accounts::model::OAuthConnectedAccount, Authenticated, UserAuth},
+    auth::{Authenticated, UserAuth, connected_accounts::model::OAuthConnectedAccount},
     error_handler::ApiError,
 };
 

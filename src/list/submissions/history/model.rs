@@ -9,7 +9,7 @@ use crate::{
     users::BaseUser,
 };
 use chrono::{DateTime, Utc};
-use diesel::{pg::Pg, Selectable};
+use diesel::{Selectable, pg::Pg};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;

@@ -5,14 +5,14 @@ use crate::{
     auth::{Authenticated, Permission},
     error_handler::ApiError,
     list::levels::LevelStatus,
-    list::submissions::{status::SubmissionsEnabled, Submission, SubmissionStatus},
+    list::submissions::{Submission, SubmissionStatus, status::SubmissionsEnabled},
     notifications::WebsocketNotification,
     providers::ProvidersAppState,
     schema::{levels, shifts, submissions, users},
     shifts::{Shift, ShiftStatus},
     users::{
-        me::notifications::{Notification, NotificationType},
         AccountStatus,
+        me::notifications::{Notification, NotificationType},
     },
 };
 use chrono::Utc;

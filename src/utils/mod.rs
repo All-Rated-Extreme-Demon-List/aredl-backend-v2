@@ -4,4 +4,4 @@ mod redirect;
 mod routes;
 
 pub(crate) use redirect::{redirect_prefix, redirect_route};
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

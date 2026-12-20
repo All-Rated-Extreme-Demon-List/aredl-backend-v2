@@ -1,11 +1,11 @@
 use crate::app_data::db::DbAppState;
 use crate::cache_control::CacheController;
 use crate::error_handler::ApiError;
-use crate::list::leaderboard::clans::{ClansLeaderboardPage, ClansLeaderboardQueryOptions};
-use crate::list::leaderboard::LeaderboardOrder;
 use crate::list::List;
+use crate::list::leaderboard::LeaderboardOrder;
+use crate::list::leaderboard::clans::{ClansLeaderboardPage, ClansLeaderboardQueryOptions};
 use crate::page_helper::{PageQuery, Paginated};
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

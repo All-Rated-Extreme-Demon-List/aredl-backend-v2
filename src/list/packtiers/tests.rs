@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::packs::test_utils::create_test_pack_tier,
         test_utils::*,
         users::test_utils::create_test_user,

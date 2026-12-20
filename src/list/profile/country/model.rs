@@ -1,13 +1,13 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
-use crate::list::levels::records::LevelResolvedRecordExtended;
+use crate::list::List;
 use crate::list::levels::ExtendedBaseLevel;
 use crate::list::levels::LevelStatus;
+use crate::list::levels::records::LevelResolvedRecordExtended;
 use crate::list::profile::ProfileLevelCreators;
 use crate::list::profile::ProfileLevelPublisher;
 use crate::list::profile::ProfileRecordWithCount;
 use crate::list::records::Record;
-use crate::list::List;
 use crate::schema::{
     country_created_levels, country_leaderboard, levels,
     min_placement_country_records as country_records, records, users,

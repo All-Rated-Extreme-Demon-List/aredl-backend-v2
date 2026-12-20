@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
             levels::notes::test_utils::create_test_note, levels::test_utils::create_test_level,
         },
@@ -122,9 +122,10 @@ async fn list_notes() {
     let data = body.as_array().unwrap();
 
     assert_eq!(data.len(), 2);
-    assert!(data
-        .iter()
-        .all(|x| x["added_by"]["id"] == user_id.to_string()));
+    assert!(
+        data.iter()
+            .all(|x| x["added_by"]["id"] == user_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -212,9 +213,11 @@ async fn reviewer_notes_are_private() {
     );
     let list_body_unauth: serde_json::Value = read_body_json(list_resp_unauth).await;
     let data_unauth = list_body_unauth.as_array().unwrap();
-    assert!(data_unauth
-        .iter()
-        .all(|x| x["note_type"] != "ReviewerNotes"));
+    assert!(
+        data_unauth
+            .iter()
+            .all(|x| x["note_type"] != "ReviewerNotes")
+    );
 
     let (reviewer_id, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;
     let reviewer_token =
@@ -233,7 +236,9 @@ async fn reviewer_notes_are_private() {
     );
     let reviewer_list_body: serde_json::Value = read_body_json(reviewer_list_resp).await;
     let reviewer_data = reviewer_list_body.as_array().unwrap();
-    assert!(reviewer_data
-        .iter()
-        .any(|x| x["note_type"] == "ReviewerNotes"));
+    assert!(
+        reviewer_data
+            .iter()
+            .any(|x| x["note_type"] == "ReviewerNotes")
+    );
 }

@@ -1,9 +1,9 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
-            levels::test_utils::create_test_level, submissions::status::SubmissionsEnabled, List,
+            List, levels::test_utils::create_test_level, submissions::status::SubmissionsEnabled,
         },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::create_test_user,
@@ -55,7 +55,9 @@ async fn enable_submissions_rejects_reviewer_without_status_manage() {
     assert_error_response!(
         resp,
         StatusCode::FORBIDDEN,
-        Some("You do not have the required permission (submission_status_manage) to access this endpoint"),
+        Some(
+            "You do not have the required permission (submission_status_manage) to access this endpoint"
+        ),
     );
 }
 
@@ -209,9 +211,10 @@ async fn get_submission_status_history() {
 
     assert!(body[0]["enabled"].as_bool().unwrap());
     assert!(!body[1]["enabled"].as_bool().unwrap());
-    assert!(body
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|s| s["moderator"]["id"] == user_id.to_string()));
+    assert!(
+        body.as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["moderator"]["id"] == user_id.to_string())
+    );
 }

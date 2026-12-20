@@ -1,12 +1,12 @@
-use crate::list::bounty::Bounty;
 use crate::list::List;
+use crate::list::bounty::Bounty;
 use crate::notifications::WebsocketNotification;
 use crate::{
     app_data::db::DbConnection,
     auth::{Authenticated, Permission},
     error_handler::ApiError,
     list::levels::LevelStatus,
-    list::submissions::{status::SubmissionsEnabled, Submission, SubmissionStatus},
+    list::submissions::{Submission, SubmissionStatus, status::SubmissionsEnabled},
     providers::ProvidersAppState,
     schema::{levels, submissions},
 };

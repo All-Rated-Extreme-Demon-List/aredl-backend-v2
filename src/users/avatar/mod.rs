@@ -5,4 +5,4 @@ mod routes;
 mod tests;
 
 pub use model::{AvatarRefresher, RefreshError};
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

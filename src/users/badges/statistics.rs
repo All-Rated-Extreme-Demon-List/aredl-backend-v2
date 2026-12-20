@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     app_data::db::DbConnection,
     error_handler::ApiError,
-    list::{bounty::BountyType, levels::LevelStatus, List},
+    list::{List, bounty::BountyType, levels::LevelStatus},
     schema::{
         badge_level_statistics, bounties, bounty_completed, completed_packs, levels,
         levels_created, pack_tiers, packs, user_leaderboard,

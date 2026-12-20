@@ -1,9 +1,9 @@
 use crate::app_data::db::DbConnection;
 use crate::clans::Clan;
 use crate::error_handler::ApiError;
+use crate::list::List;
 use crate::list::leaderboard::LeaderboardOrder;
 use crate::list::levels::BaseLevel;
-use crate::list::List;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::scheduled::refresh_matviews::MatviewRefreshLog;
 use crate::schema::{clans, clans_leaderboard, levels, matview_refresh_log};

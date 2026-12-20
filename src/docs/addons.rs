@@ -2,14 +2,14 @@ use super::utils::{add_error_example, add_error_response, operations};
 use crate::get_optional_secret;
 use serde_json::json;
 use std::env::var;
+use utoipa::Modify;
 use utoipa::openapi::{
+    OpenApi, RefOr, Required, Server,
     extensions::Extensions,
     path::ParameterIn,
     schema::Components,
     security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
-    OpenApi, RefOr, Required, Server,
 };
-use utoipa::Modify;
 
 /// register available security schemes
 pub(super) struct SecurityAddon;

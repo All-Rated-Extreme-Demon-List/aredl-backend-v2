@@ -1,8 +1,9 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, oauth::OAuthProvider, Permission},
+        auth::{Permission, create_test_token, oauth::OAuthProvider},
         list::{
+            List,
             levels::test_utils::{
                 create_test_level, create_test_level_for_list, create_test_level_with_record,
             },
@@ -13,17 +14,16 @@ use {
                 set_test_record_completion_time, set_test_record_mobile,
                 set_test_record_verification,
             },
-            List,
         },
         providers::{
-            context::{google::new_google_context, ProviderContext},
+            ProvidersAppState,
+            context::{ProviderContext, google::new_google_context},
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
             test_utils::{
                 clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
                 seed_oauth_token, set_oauth_env,
             },
-            ProvidersAppState,
         },
         schema::records,
         {test_utils::*, users::test_utils::create_test_user},

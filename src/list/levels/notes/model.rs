@@ -9,7 +9,7 @@ use crate::{
     users::BaseUser,
 };
 use chrono::{DateTime, Utc};
-use diesel::{pg::Pg, Selectable};
+use diesel::{Selectable, pg::Pg};
 use diesel_derive_enum::DbEnum;
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;
