@@ -5,6 +5,9 @@
 file = "src/schema/generated.rs"
 schema = "public"
 custom_type_derives = ["diesel::query_builder::QueryId"]
+patch_file = "src/schema/overrides.patch"
+include_views = true
+experimental_infer_nullable_for_views = true
 
 [migrations_directory]
 dir = "migrations"

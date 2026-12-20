@@ -1,0 +1,237 @@
+--- a/src/schema/generated.rs
++++ b/src/schema/generated.rs
+@@ -351,25 +351,25 @@
+     }
+
+     diesel::view! {
+         badge_level_statistics {
+-            list_id -> Nullable<Int2>,
+-            submitted_by -> Nullable<Uuid>,
+-            id -> Nullable<Uuid>,
+-            name -> Nullable<Varchar>,
++            list_id -> Int2,
++            submitted_by -> Uuid,
++            id -> Uuid,
++            name -> Varchar,
+             position -> Nullable<Int4>,
+             current_position -> Nullable<Int4>,
+-            level_id -> Nullable<Int4>,
+-            two_player -> Nullable<Bool>,
+-            publisher_id -> Nullable<Uuid>,
++            level_id -> Int4,
++            two_player -> Bool,
++            publisher_id -> Uuid,
+             edel_enjoyment -> Nullable<Float8>,
+             nlw_tier -> Nullable<Varchar>,
+-            tags -> Nullable<Array<Nullable<Text>>>,
+-            is_verification -> Nullable<Bool>,
+-            achieved_at -> Nullable<Timestamptz>,
+-            is_first_victor -> Nullable<Bool>,
+-            is_fastest_time -> Nullable<Bool>,
+-            record_id -> Nullable<Uuid>,
++            tags -> Array<Nullable<Text>>,
++            is_verification -> Bool,
++            achieved_at -> Timestamptz,
++            is_first_victor -> Bool,
++            is_fastest_time -> Bool,
++            record_id -> Uuid,
+         }
+     }
+
+     diesel::table! {
+@@ -415,9 +415,9 @@
+             list_id -> Int2,
+             clan_id -> Uuid,
+             submitted_by -> Uuid,
+             completed_levels -> Int8,
+-            contributed_points -> Nullable<Float8>,
++            contributed_points -> Float8,
+         }
+     }
+
+     diesel::table! {
+@@ -453,26 +453,26 @@
+     }
+
+     diesel::view! {
+         clans_leaderboard {
+-            list_id -> Nullable<Int2>,
+-            rank -> Nullable<Int4>,
+-            extremes_rank -> Nullable<Int4>,
+-            hardest_rank -> Nullable<Int4>,
+-            clan_id -> Nullable<Uuid>,
+-            level_points -> Nullable<Int4>,
+-            members_count -> Nullable<Int4>,
++            list_id -> Int2,
++            rank -> Int4,
++            extremes_rank -> Int4,
++            hardest_rank -> Int4,
++            clan_id -> Uuid,
++            level_points -> Int4,
++            members_count -> Int4,
+             hardest -> Nullable<Uuid>,
+-            extremes -> Nullable<Int4>,
++            extremes -> Int4,
+         }
+     }
+
+     diesel::view! {
+         completed_packs {
+             list_id -> Int2,
+             user_id -> Uuid,
+             pack_id -> Uuid,
+-            completed_at -> Nullable<Timestamptz>,
++            completed_at -> Timestamptz,
+         }
+     }
+
+     diesel::view! {
+@@ -486,17 +486,17 @@
+     }
+
+     diesel::view! {
+         country_leaderboard {
+-            list_id -> Nullable<Int2>,
+-            rank -> Nullable<Int4>,
+-            extremes_rank -> Nullable<Int4>,
+-            hardest_rank -> Nullable<Int4>,
+-            country -> Nullable<Int4>,
+-            level_points -> Nullable<Int4>,
+-            members_count -> Nullable<Int4>,
++            list_id -> Int2,
++            rank -> Int4,
++            extremes_rank -> Int4,
++            hardest_rank -> Int4,
++            country -> Int4,
++            level_points -> Int4,
++            members_count -> Int4,
+             hardest -> Nullable<Uuid>,
+-            extremes -> Nullable<Int4>,
++            extremes -> Int4,
+         }
+     }
+
+     diesel::table! {
+@@ -519,9 +519,9 @@
+             copy_id -> Int4,
+             added_by -> Uuid,
+             description -> Nullable<Varchar>,
+             created_at -> Timestamptz,
+-            id_types -> Array<Nullable<CustomIdType>>,
++            id_types -> Array<CustomIdType>,
+             status -> CustomIdStatus,
+             published -> Bool,
+         }
+     }
+@@ -735,15 +735,15 @@
+             description -> Nullable<Text>,
+         }
+     }
+
+-    diesel::view! {
+-        packs_points {
++    diesel::table! {
++        packs_points (id) {
+             list_id -> Int2,
+             id -> Uuid,
+             name -> Varchar,
+             tier -> Uuid,
+-            points -> Nullable<Int4>,
++            points -> Int4,
+             description -> Nullable<Text>,
+         }
+     }
+
+@@ -789,12 +789,12 @@
+     }
+
+     diesel::view! {
+         record_totals {
+-            list_id -> Nullable<Int2>,
++            list_id -> Int2,
+             level_id -> Nullable<Uuid>,
+-            records -> Nullable<Int8>,
+-            verifications -> Nullable<Int8>,
++            records -> Int8,
++            verifications -> Int8,
+         }
+     }
+
+     diesel::table! {
+@@ -842,10 +842,10 @@
+     }
+
+     diesel::view! {
+         role_permissions_full {
+-            role_id -> Nullable<Uuid>,
+-            permission -> Nullable<Varchar>,
++            role_id -> Uuid,
++            permission -> Varchar,
+         }
+     }
+
+     diesel::table! {
+@@ -945,12 +945,12 @@
+     }
+
+     diesel::view! {
+         submission_totals {
+-            list_id -> Nullable<Int2>,
++            list_id -> Int2,
+             level_id -> Nullable<Uuid>,
+-            submissions -> Nullable<Int8>,
+-            percent_of_queue -> Nullable<Float8>,
++            submissions -> Int8,
++            percent_of_queue -> Float8,
+         }
+     }
+
+     diesel::table! {
+@@ -1017,9 +1017,9 @@
+         user_badges (user_id, badge_code) {
+             user_id -> Uuid,
+             badge_code -> Varchar,
+             unlocked_at -> Timestamptz,
+-            level_ids -> Array<Nullable<Uuid>>,
++            level_ids -> Array<Uuid>,
+             record_id -> Nullable<Uuid>,
+         }
+     }
+
+@@ -1038,23 +1038,23 @@
+     }
+
+     diesel::view! {
+         user_leaderboard {
+-            list_id -> Nullable<Int2>,
+-            rank -> Nullable<Int4>,
+-            raw_rank -> Nullable<Int4>,
+-            extremes_rank -> Nullable<Int4>,
+-            hardest_rank -> Nullable<Int4>,
+-            country_rank -> Nullable<Int4>,
+-            country_raw_rank -> Nullable<Int4>,
+-            country_extremes_rank -> Nullable<Int4>,
+-            country_hardest_rank -> Nullable<Int4>,
+-            user_id -> Nullable<Uuid>,
++            list_id -> Int2,
++            rank -> Int4,
++            raw_rank -> Int4,
++            extremes_rank -> Int4,
++            hardest_rank -> Int4,
++            country_rank -> Int4,
++            country_raw_rank -> Int4,
++            country_extremes_rank -> Int4,
++            country_hardest_rank -> Int4,
++            user_id -> Uuid,
+             country -> Nullable<Int4>,
+-            total_points -> Nullable<Int4>,
+-            pack_points -> Nullable<Int4>,
++            total_points -> Int4,
++            pack_points -> Int4,
+             hardest -> Nullable<Uuid>,
+-            extremes -> Nullable<Int4>,
++            extremes -> Int4,
+             clan_id -> Nullable<Uuid>,
+         }
+     }
+

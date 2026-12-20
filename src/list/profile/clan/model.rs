@@ -89,7 +89,7 @@ impl ClanProfileResolved {
             .first(conn)
             .optional()?;
 
-        let records = min_placement_clans_records::table
+        let records = min_placement_clans_records::view
             .filter(min_placement_clans_records::list_id.eq(list))
             .filter(min_placement_clans_records::clan_id.eq(clan_id))
             .inner_join(
@@ -131,7 +131,7 @@ impl ClanProfileResolved {
             .map(|(entry, member)| ResolvedClanMemberPoints::from_data(&entry, member))
             .collect();
 
-        let created_rows: Vec<(ExtendedBaseLevel, BaseUser)> = clans_created_levels::table
+        let created_rows: Vec<(ExtendedBaseLevel, BaseUser)> = clans_created_levels::view
             .filter(clans_created_levels::list_id.eq(list))
             .filter(clans_created_levels::clan_id.eq(clan_id))
             .inner_join(levels::table)

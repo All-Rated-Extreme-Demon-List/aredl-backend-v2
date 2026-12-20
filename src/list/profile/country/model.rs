@@ -51,7 +51,7 @@ impl CountryProfileResolved {
             .first(conn)
             .optional()?;
 
-        let records = country_records::table
+        let records = country_records::view
             .filter(country_records::list_id.eq(list))
             .filter(country_records::country.eq(country))
             .inner_join(
@@ -74,7 +74,7 @@ impl CountryProfileResolved {
             .map(ProfileRecordWithCount::from)
             .collect();
 
-        let created_rows: Vec<(ExtendedBaseLevel, BaseUser)> = country_created_levels::table
+        let created_rows: Vec<(ExtendedBaseLevel, BaseUser)> = country_created_levels::view
             .filter(country_created_levels::list_id.eq(list))
             .filter(country_created_levels::country.eq(country))
             .inner_join(levels::table)
