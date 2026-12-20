@@ -350,6 +350,28 @@ pub mod public {
         }
     }
 
+    diesel::view! {
+        badge_level_statistics {
+            list_id -> Int2,
+            submitted_by -> Uuid,
+            id -> Uuid,
+            name -> Varchar,
+            position -> Nullable<Int4>,
+            current_position -> Nullable<Int4>,
+            level_id -> Int4,
+            two_player -> Bool,
+            publisher_id -> Uuid,
+            edel_enjoyment -> Nullable<Float8>,
+            nlw_tier -> Nullable<Varchar>,
+            tags -> Array<Nullable<Text>>,
+            is_verification -> Bool,
+            achieved_at -> Timestamptz,
+            is_first_victor -> Bool,
+            is_fastest_time -> Bool,
+            record_id -> Uuid,
+        }
+    }
+
     diesel::table! {
         use diesel::sql_types::*;
         use super::sql_types::BountyType;
@@ -388,6 +410,16 @@ pub mod public {
         }
     }
 
+    diesel::view! {
+        clan_member_points {
+            list_id -> Int2,
+            clan_id -> Uuid,
+            submitted_by -> Uuid,
+            completed_levels -> Int8,
+            contributed_points -> Float8,
+        }
+    }
+
     diesel::table! {
         clan_members (id) {
             id -> Uuid,
@@ -421,12 +453,49 @@ pub mod public {
     }
 
     diesel::view! {
+        clans_leaderboard {
+            list_id -> Int2,
+            rank -> Int4,
+            extremes_rank -> Int4,
+            hardest_rank -> Int4,
+            clan_id -> Uuid,
+            level_points -> Int4,
+            members_count -> Int4,
+            hardest -> Nullable<Uuid>,
+            extremes -> Int4,
+        }
+    }
+
+    diesel::view! {
+        completed_packs {
+            list_id -> Int2,
+            user_id -> Uuid,
+            pack_id -> Uuid,
+            completed_at -> Timestamptz,
+        }
+    }
+
+    diesel::view! {
         country_created_levels {
             list_id -> Int2,
             country -> Nullable<Int4>,
             level_id -> Uuid,
             creator_id -> Uuid,
             order_pos -> Nullable<Int4>,
+        }
+    }
+
+    diesel::view! {
+        country_leaderboard {
+            list_id -> Int2,
+            rank -> Int4,
+            extremes_rank -> Int4,
+            hardest_rank -> Int4,
+            country -> Int4,
+            level_points -> Int4,
+            members_count -> Int4,
+            hardest -> Nullable<Uuid>,
+            extremes -> Int4,
         }
     }
 
@@ -668,6 +737,17 @@ pub mod public {
     }
 
     diesel::table! {
+        packs_points (id) {
+            list_id -> Int2,
+            id -> Uuid,
+            name -> Varchar,
+            tier -> Uuid,
+            points -> Int4,
+            description -> Nullable<Text>,
+        }
+    }
+
+    diesel::table! {
         permissions (permission) {
             permission -> Varchar,
         }
@@ -705,6 +785,15 @@ pub mod public {
             action_at -> Timestamptz,
             cause -> Uuid,
             pos_diff -> Nullable<Int4>,
+        }
+    }
+
+    diesel::view! {
+        record_totals {
+            list_id -> Int2,
+            level_id -> Nullable<Uuid>,
+            records -> Int8,
+            verifications -> Int8,
         }
     }
 
@@ -747,6 +836,13 @@ pub mod public {
 
     diesel::table! {
         role_permissions (role_id, permission) {
+            role_id -> Uuid,
+            permission -> Varchar,
+        }
+    }
+
+    diesel::view! {
+        role_permissions_full {
             role_id -> Uuid,
             permission -> Varchar,
         }
@@ -848,6 +944,15 @@ pub mod public {
         }
     }
 
+    diesel::view! {
+        submission_totals {
+            list_id -> Int2,
+            level_id -> Nullable<Uuid>,
+            submissions -> Int8,
+            percent_of_queue -> Float8,
+        }
+    }
+
     diesel::table! {
         use diesel::sql_types::*;
         use super::sql_types::SubmissionStatus;
@@ -929,6 +1034,27 @@ pub mod public {
             created_at -> Timestamptz,
             expires_at -> Nullable<Timestamptz>,
             ended_at -> Nullable<Timestamptz>,
+        }
+    }
+
+    diesel::view! {
+        user_leaderboard {
+            list_id -> Int2,
+            rank -> Int4,
+            raw_rank -> Int4,
+            extremes_rank -> Int4,
+            hardest_rank -> Int4,
+            country_rank -> Int4,
+            country_raw_rank -> Int4,
+            country_extremes_rank -> Int4,
+            country_hardest_rank -> Int4,
+            user_id -> Uuid,
+            country -> Nullable<Int4>,
+            total_points -> Int4,
+            pack_points -> Int4,
+            hardest -> Nullable<Uuid>,
+            extremes -> Int4,
+            clan_id -> Nullable<Uuid>,
         }
     }
 
@@ -1031,13 +1157,18 @@ pub mod public {
 
     diesel::allow_tables_to_appear_in_same_query!(
         audit_logs,
+        badge_level_statistics,
         bounties,
         bounty_completed,
         clan_invites,
+        clan_member_points,
         clan_members,
         clans,
         clans_created_levels,
+        clans_leaderboard,
+        completed_packs,
         country_created_levels,
+        country_leaderboard,
         last_gddl_update,
         level_custom_copies,
         level_notes,
@@ -1058,24 +1189,29 @@ pub mod public {
         pack_levels,
         pack_tiers,
         packs,
+        packs_points,
         permissions,
         position_history,
         position_history_full_view,
+        record_totals,
         records,
         recurrent_shifts,
         role_permissions,
+        role_permissions_full,
         roles,
         shifts,
         submission_daily_level_stats,
         submission_daily_reviewer_stats,
         submission_daily_total_stats,
         submission_history,
+        submission_totals,
         submissions,
         submissions_enabled,
         tags,
         user_badge_progress,
         user_badges,
         user_bans,
+        user_leaderboard,
         user_pack_points,
         user_roles,
         user_settings,
