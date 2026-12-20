@@ -3,6 +3,7 @@ use crate::{
     audit::{AuditEntityType, Auditable},
     auth::Authenticated,
     error_handler::ApiError,
+    list::List,
     page_helper::{PageQuery, Paginated},
     schema::{shifts, users},
     users::ExtendedBaseUser,
@@ -87,6 +88,8 @@ pub struct Shift {
     pub id: Uuid,
     /// UUID of the user this shift is assigned to.
     pub user_id: Uuid,
+    /// The list this shift is for. Only reviews on this list count towards it.
+    pub list_id: List,
     /// The target number of submissions to review for this shift.
     pub target_count: i32,
     /// The number of submissions that have been reviewed for this shift.
@@ -109,6 +112,8 @@ pub struct ResolvedShift {
     pub id: Uuid,
     /// User this shift is assigned to.
     pub user: ExtendedBaseUser,
+    /// The list this shift is for. Only reviews on this list count towards it.
+    pub list_id: List,
     /// The target number of submissions to review for this shift.
     pub target_count: i32,
     /// The number of submissions that have been reviewed for this shift.
@@ -128,6 +133,7 @@ pub struct ResolvedShift {
 #[derive(Deserialize, Debug, ToSchema)]
 pub struct ShiftFilterQuery {
     pub user_id: Option<Uuid>,
+    pub list_id: Option<List>,
     pub status: Option<ShiftStatus>,
 }
 
@@ -142,6 +148,8 @@ pub struct ShiftPage {
 pub struct ShiftPatch {
     /// UUID of the user this shift is assigned to.
     pub user_id: Option<Uuid>,
+    /// The list this shift is for.
+    pub list_id: Option<List>,
     /// The current status of the shift.
     pub status: Option<ShiftStatus>,
     /// The number of submissions that have been reviewed for this shift.
@@ -153,6 +161,8 @@ pub struct ShiftPatch {
 pub struct ShiftInsert {
     /// UUID of the user this shift is assigned to.
     pub user_id: Uuid,
+    /// The list this shift is for.
+    pub list_id: List,
     /// The target number of submissions to review for this shift.
     pub target_count: i32,
     /// The start time of the shift.
@@ -165,6 +175,8 @@ pub struct ShiftInsert {
 pub struct ShiftCreate {
     /// UUID of the user this shift is assigned to.
     pub user_id: Option<Uuid>,
+    /// The list this shift is for. Only reviews on this list count towards it.
+    pub list_id: List,
     /// The target number of submissions to review for this shift.
     pub target_count: i32,
     /// How long this shift should last, in hours.
@@ -195,10 +207,12 @@ impl Shift {
         let created = diesel::insert_into(shifts::table)
             .values((
                 shifts::user_id.eq(new_shift.user_id.unwrap_or(authenticated.user_id)),
+                shifts::list_id.eq(new_shift.list_id),
                 shifts::target_count.eq(new_shift.target_count),
                 shifts::start_at.eq(Utc::now()),
                 shifts::end_at.eq(end_at),
             ))
+            .returning(Self::as_select())
             .get_result::<Shift>(conn)?;
         Ok(created)
     }
@@ -206,13 +220,15 @@ impl Shift {
     pub fn patch(conn: &mut DbConnection, id: Uuid, patch: &ShiftPatch) -> Result<Self, ApiError> {
         let updated = diesel::update(shifts::table.filter(shifts::id.eq(id)))
             .set(patch)
+            .returning(Self::as_select())
             .get_result::<Shift>(conn)?;
         Ok(updated)
     }
 
     pub fn delete(conn: &mut DbConnection, id: Uuid) -> Result<Self, ApiError> {
-        let deleted =
-            diesel::delete(shifts::table.filter(shifts::id.eq(id))).get_result::<Shift>(conn)?;
+        let deleted = diesel::delete(shifts::table.filter(shifts::id.eq(id)))
+            .returning(Self::as_select())
+            .get_result::<Shift>(conn)?;
         Ok(deleted)
     }
 }
@@ -248,6 +264,7 @@ impl From<(Shift, ExtendedBaseUser)> for ResolvedShift {
         Self {
             id: shift.id,
             user,
+            list_id: shift.list_id,
             target_count: shift.target_count,
             completed_count: shift.completed_count,
             start_at: shift.start_at,
@@ -294,6 +311,9 @@ impl ShiftPage {
             let mut q = shifts::table.into_boxed::<Pg>();
             if let Some(user_id) = options.user_id {
                 q = q.filter(shifts::user_id.eq(user_id));
+            }
+            if let Some(list_id) = options.list_id {
+                q = q.filter(shifts::list_id.eq(list_id));
             }
             if let Some(status) = options.status.clone() {
                 q = q.filter(shifts::status.eq(status));

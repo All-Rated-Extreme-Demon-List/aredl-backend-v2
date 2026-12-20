@@ -113,6 +113,7 @@ impl Submission {
     pub fn update_user_shift(
         conn: &mut DbConnection,
         user_id: Uuid,
+        list: List,
         old_status: &SubmissionStatus,
         new_status: &SubmissionStatus,
     ) -> Result<Option<Shift>, ApiError> {
@@ -135,6 +136,7 @@ impl Submission {
 
             let running_shift = shifts::table
                 .filter(shifts::user_id.eq(user_id))
+                .filter(shifts::list_id.eq(list))
                 .filter(shifts::status.eq(ShiftStatus::Running))
                 .filter(shifts::start_at.le(now))
                 .filter(shifts::end_at.gt(now))
@@ -455,6 +457,7 @@ impl SubmissionPatchMod {
                 let completed_shift = Submission::update_user_shift(
                     connection,
                     authenticated.user_id,
+                    list,
                     &old_status,
                     &new_status,
                 )?;

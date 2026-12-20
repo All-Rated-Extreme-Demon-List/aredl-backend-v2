@@ -173,7 +173,8 @@ async fn create_recurring_shift() {
         "start_hour": 12,
         "duration": 1,
         "target_count": 20,
-        "timezone": "UTC"
+        "timezone": "UTC",
+        "list_id": "platformer"
     });
     let req = test::TestRequest::post()
         .uri("/shifts/recurring")
@@ -184,6 +185,7 @@ async fn create_recurring_shift() {
     assert_eq!(resp.status(), actix_http::StatusCode::CREATED);
     let body: serde_json::Value = read_body_json(resp).await;
     assert_eq!(body["user_id"].as_str().unwrap(), user_id.to_string());
+    assert_eq!(body["list_id"].as_str().unwrap(), "platformer");
 }
 
 #[actix_web::test]
@@ -489,7 +491,8 @@ async fn create_shift_instantly() {
     // Self create staff shift
     let insert_data = json!({
         "target_count": 5,
-        "length": 3
+        "length": 3,
+        "list_id": "classic"
     });
 
     let req = test::TestRequest::post()
@@ -521,7 +524,8 @@ async fn create_shift_instantly() {
     let insert_data = json!({
         "user_id": staff.to_string(),
         "target_count": 5,
-        "length": 3
+        "length": 3,
+        "list_id": "classic"
     });
 
     let req = test::TestRequest::post()
@@ -553,7 +557,8 @@ async fn create_shift_instantly() {
     let insert_data = json!({
         "user_id": staff2.to_string(),
         "target_count": 5,
-        "length": 3
+        "length": 3,
+        "list_id": "classic"
     });
 
     let req = test::TestRequest::post()

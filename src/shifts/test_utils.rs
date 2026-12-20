@@ -2,6 +2,7 @@
 use {
     crate::{
         app_data::db::DbAppState,
+        list::List,
         schema::{recurrent_shifts, shifts},
         shifts::{Shift, Weekday},
     },
@@ -17,6 +18,16 @@ pub async fn create_test_shift(
     user_id: Uuid,
     should_start_immediately: bool,
 ) -> Uuid {
+    create_test_shift_for_list(db, user_id, should_start_immediately, List::Classic).await
+}
+
+#[cfg(test)]
+pub async fn create_test_shift_for_list(
+    db: &Arc<DbAppState>,
+    user_id: Uuid,
+    should_start_immediately: bool,
+    list: List,
+) -> Uuid {
     let start_time = if should_start_immediately {
         Utc::now()
     } else {
@@ -26,6 +37,7 @@ pub async fn create_test_shift(
     diesel::insert_into(shifts::table)
         .values((
             shifts::user_id.eq(user_id),
+            shifts::list_id.eq(list),
             shifts::target_count.eq(20),
             shifts::start_at.eq(start_time),
             shifts::end_at.eq(start_time + chrono::Duration::hours(4)),
@@ -43,6 +55,7 @@ pub async fn create_test_recurring_shift(
     diesel::insert_into(recurrent_shifts::table)
         .values((
             recurrent_shifts::user_id.eq(user_id),
+            recurrent_shifts::list_id.eq(List::Classic),
             recurrent_shifts::start_hour.eq(12),
             recurrent_shifts::target_count.eq(20),
             recurrent_shifts::duration.eq(1),
@@ -66,6 +79,7 @@ pub async fn set_test_shift_target_count(db: &Arc<DbAppState>, shift_id: Uuid, t
 pub fn get_test_shift(db: &Arc<DbAppState>, shift_id: Uuid) -> Shift {
     shifts::table
         .find(shift_id)
+        .select(Shift::as_select())
         .first(&mut db.connection().unwrap())
         .expect("Failed to get test shift")
 }
@@ -74,6 +88,7 @@ pub fn get_test_shift(db: &Arc<DbAppState>, shift_id: Uuid) -> Shift {
 pub fn test_shifts_for_user(db: &Arc<DbAppState>, user_id: Uuid) -> Vec<Shift> {
     shifts::table
         .filter(shifts::user_id.eq(user_id))
+        .select(Shift::as_select())
         .load(&mut db.connection().unwrap())
         .expect("Failed to load test shifts for user")
 }

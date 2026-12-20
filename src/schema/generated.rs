@@ -442,6 +442,7 @@ pub mod public {
             updated_at -> Timestamptz,
             #[max_length = 50]
             timezone -> Varchar,
+            list_id -> Int2,
         }
     }
 
@@ -476,6 +477,7 @@ pub mod public {
             status -> ShiftStatus,
             created_at -> Timestamptz,
             updated_at -> Timestamptz,
+            list_id -> Int2,
         }
     }
 
@@ -701,9 +703,11 @@ pub mod public {
     diesel::joinable!(position_history_full_view -> lists (list_id));
     diesel::joinable!(records -> lists (list_id));
     diesel::joinable!(records -> users (submitted_by));
+    diesel::joinable!(recurrent_shifts -> lists (list_id));
     diesel::joinable!(recurrent_shifts -> users (user_id));
     diesel::joinable!(role_permissions -> permissions (permission));
     diesel::joinable!(role_permissions -> roles (role_id));
+    diesel::joinable!(shifts -> lists (list_id));
     diesel::joinable!(shifts -> users (user_id));
     diesel::joinable!(submission_daily_level_stats -> lists (list_id));
     diesel::joinable!(submission_daily_reviewer_stats -> lists (list_id));

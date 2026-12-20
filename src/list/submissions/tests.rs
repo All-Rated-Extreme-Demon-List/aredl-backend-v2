@@ -40,7 +40,10 @@ use {
             ProvidersAppState,
         },
         shifts::{
-            test_utils::{create_test_shift, get_test_shift, set_test_shift_target_count},
+            test_utils::{
+                create_test_shift, create_test_shift_for_list, get_test_shift,
+                set_test_shift_target_count,
+            },
             ShiftStatus,
         },
         test_utils::*,
@@ -1949,6 +1952,38 @@ async fn increment_shift() {
         latest_test_submission_history(&db, sub_id).reviewed_via_claim,
         Some(true)
     );
+}
+
+#[actix_web::test]
+async fn shift_only_counts_reviews_on_same_list() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (submitter_id, _) = create_test_user(&db, None).await;
+    let (mod_id, _) = create_test_full_reviewer(&db).await;
+    let token_mod = create_test_token(mod_id, &auth.jwt_encoding_key).unwrap();
+    let platformer_shift_id =
+        create_test_shift_for_list(&db, mod_id, true, crate::list::List::Platformer).await;
+    let level = create_test_level(&db).await;
+    create_test_submission(level, submitter_id, &db).await;
+
+    let req = test::TestRequest::post()
+        .uri("/classic/submissions/claim")
+        .insert_header(("Authorization", format!("Bearer {token_mod}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert!(resp.status().is_success());
+    let body: serde_json::Value = read_body_json(resp).await;
+    let sub_id = body["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+
+    let accept_data = json!({"status": "Accepted", "reviewer_notes":"ok"});
+    let req = test::TestRequest::patch()
+        .uri(&format!("/classic/submissions/{sub_id}"))
+        .insert_header(("Authorization", format!("Bearer {token_mod}")))
+        .set_json(&accept_data)
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert!(resp.status().is_success());
+
+    assert_eq!(get_test_shift(&db, platformer_shift_id).completed_count, 0);
 }
 
 #[actix_web::test]

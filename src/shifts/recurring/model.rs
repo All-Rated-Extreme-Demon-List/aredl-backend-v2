@@ -3,6 +3,7 @@ use crate::{
     audit::AuditLogEntry,
     auth::Authenticated,
     error_handler::ApiError,
+    list::List,
     roles::ReviewerVisibility,
     schema::{recurrent_shifts, shifts, users},
     shifts::{Shift, ShiftInsert, Weekday},
@@ -25,6 +26,8 @@ pub struct RecurringShift {
     pub id: Uuid,
     /// UUID of the user this shift is regularly assigned to.
     pub user_id: Uuid,
+    /// The list shifts created from this recurring shift are for.
+    pub list_id: List,
     /// The day of the week this shift is assigned at.
     pub weekday: Weekday,
     /// The start time of the shift on the assigned day, in hour compared to UTC
@@ -47,6 +50,8 @@ pub struct ResolvedRecurringShift {
     pub id: Uuid,
     /// UUID of the user this shift is regularly assigned to.
     pub user: BaseUser,
+    /// The list shifts created from this recurring shift are for.
+    pub list_id: List,
     /// The day of the week this shift is assigned at.
     pub weekday: Weekday,
     /// The start time of the shift on the assigned day, in hour compared to UTC
@@ -68,6 +73,8 @@ pub struct ResolvedRecurringShift {
 pub struct RecurringShiftInsert {
     /// UUID of the user to assign a regular shift to.
     pub user_id: Uuid,
+    /// The list shifts created from this recurring shift are for.
+    pub list_id: List,
     /// The day of the week this shift is assigned at.
     pub weekday: Weekday,
     /// The start time of the shift on the assigned day.
@@ -85,6 +92,8 @@ pub struct RecurringShiftInsert {
 pub struct RecurringShiftPatch {
     /// UUID of the user to assign a regular shift to.
     pub user_id: Option<Uuid>,
+    /// The list shifts created from this recurring shift are for.
+    pub list_id: Option<List>,
     /// The day of the week this shift is assigned at.
     pub weekday: Option<Weekday>,
     /// The target number of submissions to review for this shift.
@@ -111,6 +120,7 @@ impl From<(RecurringShift, BaseUser)> for ResolvedRecurringShift {
         Self {
             id: recurring_shift.id,
             user,
+            list_id: recurring_shift.list_id,
             weekday: recurring_shift.weekday,
             start_hour: recurring_shift.start_hour,
             duration: recurring_shift.duration,
@@ -218,6 +228,7 @@ impl RecurringShift {
 
             let exists: i64 = shifts::table
                 .filter(shifts::user_id.eq(template.user_id))
+                .filter(shifts::list_id.eq(template.list_id))
                 .filter(shifts::start_at.eq(start_at))
                 .count()
                 .get_result(conn)?;
@@ -225,6 +236,7 @@ impl RecurringShift {
             if exists == 0 {
                 let new = ShiftInsert {
                     user_id: template.user_id,
+                    list_id: template.list_id,
                     target_count: template.target_count,
                     start_at,
                     end_at,

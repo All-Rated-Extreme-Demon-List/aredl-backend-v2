@@ -3,6 +3,7 @@ use crate::{
     audit::AuditLogEntry,
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
+    list::List,
     page_helper::{PageQuery, Paginated},
     shifts::{
         recurring, ResolvedShift, Shift, ShiftCreate, ShiftFilterQuery, ShiftPage, ShiftPatch,
@@ -28,6 +29,7 @@ use uuid::Uuid;
 		PageQuery<50>,
 		("status" = Option<ShiftStatus>, Query, description = "The status of the shifts to fetch"),
 		("user_id" = Option<Uuid>, Query, description = "The ID of the user to filter by"),
+		("list_id" = Option<List>, Query, description = "The list of the shifts to fetch"),
 	),
     security(("bearer_token" = ["ShiftManage"])),
 )]

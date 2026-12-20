@@ -86,6 +86,7 @@ pub async fn cleanup(
                     shifts::status.eq(ShiftStatus::Expired),
                     shifts::updated_at.eq(now),
                 ))
+                .returning(Shift::as_select())
                 .get_results::<Shift>(conn)?;
                 for after in &expired {
                     if let Some(before) = shifts_to_expire.get(&after.id) {
