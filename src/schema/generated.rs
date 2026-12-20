@@ -4,67 +4,329 @@ pub mod public {
     pub mod sql_types {
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "audit_action"))]
+        #[diesel(enum_type)]
         pub struct AuditAction;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "audit_entity_type"))]
+        #[diesel(enum_type)]
         pub struct AuditEntityType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "bounty_difficulty"))]
+        #[diesel(enum_type)]
         pub struct BountyDifficulty;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "bounty_type"))]
+        #[diesel(enum_type)]
         pub struct BountyType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "clan_notifications"))]
+        #[diesel(enum_type)]
         pub struct ClanNotifications;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "custom_id_status"))]
+        #[diesel(enum_type)]
         pub struct CustomIdStatus;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "custom_id_type"))]
+        #[diesel(enum_type)]
         pub struct CustomIdType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "level_notes_type"))]
+        #[diesel(enum_type)]
         pub struct LevelNotesType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "level_status"))]
+        #[diesel(enum_type)]
         pub struct LevelStatus;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
-        #[diesel(postgres_type(name = "tag_category"))]
-        pub struct TagCategory;
-
-        #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "level_update_type"))]
+        #[diesel(enum_type)]
         pub struct LevelUpdateType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "notification_type"))]
+        #[diesel(enum_type)]
         pub struct NotificationType;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "oauth_provider"))]
+        #[diesel(enum_type)]
         pub struct OauthProvider;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "shift_status"))]
+        #[diesel(enum_type)]
         pub struct ShiftStatus;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "submission_status"))]
+        #[diesel(enum_type)]
         pub struct SubmissionStatus;
 
         #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
+        #[diesel(postgres_type(name = "tag_category"))]
+        #[diesel(enum_type)]
+        pub struct TagCategory;
+
+        #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
         #[diesel(postgres_type(name = "weekday"))]
+        #[diesel(enum_type)]
         pub struct Weekday;
+    }
+
+    pub mod rust_types {
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::AuditAction)]
+        pub enum AuditAction {
+            #[diesel(rename = "Create")]
+            Create,
+            #[diesel(rename = "Update")]
+            Update,
+            #[diesel(rename = "Delete")]
+            Delete,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::AuditEntityType)]
+        pub enum AuditEntityType {
+            #[diesel(rename = "User")]
+            User,
+            #[diesel(rename = "Level")]
+            Level,
+            #[diesel(rename = "Record")]
+            Record,
+            #[diesel(rename = "Pack")]
+            Pack,
+            #[diesel(rename = "Role")]
+            Role,
+            #[diesel(rename = "Permission")]
+            Permission,
+            #[diesel(rename = "Bounty")]
+            Bounty,
+            #[diesel(rename = "LevelCustomCopy")]
+            LevelCustomCopy,
+            #[diesel(rename = "SubmissionStatus")]
+            SubmissionStatus,
+            #[diesel(rename = "Clan")]
+            Clan,
+            #[diesel(rename = "Shift")]
+            Shift,
+            #[diesel(rename = "LevelCreator")]
+            LevelCreator,
+            #[diesel(rename = "LevelNote")]
+            LevelNote,
+            #[diesel(rename = "LevelUpdate")]
+            LevelUpdate,
+            #[diesel(rename = "PackTier")]
+            PackTier,
+            #[diesel(rename = "RoleUser")]
+            RoleUser,
+            #[diesel(rename = "ClanMember")]
+            ClanMember,
+            #[diesel(rename = "Tag")]
+            Tag,
+            #[diesel(rename = "LevelTag")]
+            LevelTag,
+            #[diesel(rename = "UserBan")]
+            UserBan,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::BountyDifficulty)]
+        pub enum BountyDifficulty {
+            #[diesel(rename = "Easy")]
+            Easy,
+            #[diesel(rename = "Medium")]
+            Medium,
+            #[diesel(rename = "Hard")]
+            Hard,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::BountyType)]
+        pub enum BountyType {
+            #[diesel(rename = "Bounty")]
+            Bounty,
+            #[diesel(rename = "Weekly")]
+            Weekly,
+            #[diesel(rename = "Monthly")]
+            Monthly,
+            #[diesel(rename = "Event")]
+            Event,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::ClanNotifications)]
+        pub enum ClanNotifications {
+            #[diesel(rename = "None")]
+            None,
+            #[diesel(rename = "NewOnly")]
+            NewOnly,
+            #[diesel(rename = "All")]
+            All,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::CustomIdStatus)]
+        pub enum CustomIdStatus {
+            #[diesel(rename = "Allowed")]
+            Allowed,
+            #[diesel(rename = "Banned")]
+            Banned,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::CustomIdType)]
+        pub enum CustomIdType {
+            #[diesel(rename = "BugFix")]
+            BugFix,
+            #[diesel(rename = "GlobedCopy")]
+            GlobedCopy,
+            #[diesel(rename = "Ldm")]
+            Ldm,
+            #[diesel(rename = "Other")]
+            Other,
+            #[diesel(rename = "StartPos")]
+            StartPos,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::LevelNotesType)]
+        pub enum LevelNotesType {
+            #[diesel(rename = "ReviewerNotes")]
+            ReviewerNotes,
+            #[diesel(rename = "PublicNotes")]
+            PublicNotes,
+            #[diesel(rename = "Other")]
+            Other,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::LevelStatus)]
+        pub enum LevelStatus {
+            #[diesel(rename = "Pending")]
+            Pending,
+            #[diesel(rename = "MainList")]
+            MainList,
+            #[diesel(rename = "Legacy")]
+            Legacy,
+            #[diesel(rename = "Removed")]
+            Removed,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::LevelUpdateType)]
+        pub enum LevelUpdateType {
+            #[diesel(rename = "Buff")]
+            Buff,
+            #[diesel(rename = "Nerf")]
+            Nerf,
+            #[diesel(rename = "Balance")]
+            Balance,
+            #[diesel(rename = "BugFix")]
+            BugFix,
+            #[diesel(rename = "Other")]
+            Other,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::NotificationType)]
+        pub enum NotificationType {
+            #[diesel(rename = "Info")]
+            Info,
+            #[diesel(rename = "Success")]
+            Success,
+            #[diesel(rename = "Failure")]
+            Failure,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::OauthProvider)]
+        pub enum OauthProvider {
+            #[diesel(rename = "Discord")]
+            Discord,
+            #[diesel(rename = "Patreon")]
+            Patreon,
+            #[diesel(rename = "Google")]
+            Google,
+            #[diesel(rename = "Twitch")]
+            Twitch,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::ShiftStatus)]
+        pub enum ShiftStatus {
+            #[diesel(rename = "Running")]
+            Running,
+            #[diesel(rename = "Completed")]
+            Completed,
+            #[diesel(rename = "Expired")]
+            Expired,
+            #[diesel(rename = "Excused")]
+            Excused,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::SubmissionStatus)]
+        pub enum SubmissionStatus {
+            #[diesel(rename = "Pending")]
+            Pending,
+            #[diesel(rename = "Claimed")]
+            Claimed,
+            #[diesel(rename = "UnderConsideration")]
+            UnderConsideration,
+            #[diesel(rename = "Denied")]
+            Denied,
+            #[diesel(rename = "Accepted")]
+            Accepted,
+            #[diesel(rename = "UnderReview")]
+            UnderReview,
+            #[diesel(rename = "CopyReview")]
+            CopyReview,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::TagCategory)]
+        pub enum TagCategory {
+            #[diesel(rename = "Version")]
+            Version,
+            #[diesel(rename = "Length")]
+            Length,
+            #[diesel(rename = "Gamemode")]
+            Gamemode,
+            #[diesel(rename = "Gameplay")]
+            Gameplay,
+            #[diesel(rename = "Other")]
+            Other,
+        }
+
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
+        #[diesel(sql_type = super::sql_types::Weekday)]
+        pub enum Weekday {
+            #[diesel(rename = "Monday")]
+            Monday,
+            #[diesel(rename = "Tuesday")]
+            Tuesday,
+            #[diesel(rename = "Wednesday")]
+            Wednesday,
+            #[diesel(rename = "Thursday")]
+            Thursday,
+            #[diesel(rename = "Friday")]
+            Friday,
+            #[diesel(rename = "Saturday")]
+            Saturday,
+            #[diesel(rename = "Sunday")]
+            Sunday,
+        }
     }
 
     diesel::table! {
@@ -145,6 +407,26 @@ pub mod public {
             description -> Nullable<Text>,
             created_at -> Timestamptz,
             updated_at -> Timestamptz,
+        }
+    }
+
+    diesel::view! {
+        clans_created_levels {
+            list_id -> Int2,
+            clan_id -> Uuid,
+            level_id -> Uuid,
+            creator_id -> Uuid,
+            order_pos -> Nullable<Int4>,
+        }
+    }
+
+    diesel::view! {
+        country_created_levels {
+            list_id -> Int2,
+            country -> Nullable<Int4>,
+            level_id -> Uuid,
+            creator_id -> Uuid,
+            order_pos -> Nullable<Int4>,
         }
     }
 
@@ -282,6 +564,24 @@ pub mod public {
             created_at -> Timestamptz,
             updated_at -> Timestamptz,
             is_claimed -> Bool,
+        }
+    }
+
+    diesel::view! {
+        min_placement_clans_records {
+            list_id -> Int2,
+            id -> Uuid,
+            clan_id -> Uuid,
+            completion_count -> Int8,
+        }
+    }
+
+    diesel::view! {
+        min_placement_country_records {
+            list_id -> Int2,
+            id -> Uuid,
+            country -> Nullable<Int4>,
+            completion_count -> Int8,
         }
     }
 
@@ -619,6 +919,28 @@ pub mod public {
     }
 
     diesel::table! {
+        user_bans (id) {
+            id -> Uuid,
+            user_id -> Uuid,
+            account_status -> Int4,
+            reason -> Text,
+            staff_notes -> Nullable<Text>,
+            created_by -> Nullable<Uuid>,
+            created_at -> Timestamptz,
+            expires_at -> Nullable<Timestamptz>,
+            ended_at -> Nullable<Timestamptz>,
+        }
+    }
+
+    diesel::view! {
+        user_pack_points {
+            list_id -> Int2,
+            user_id -> Uuid,
+            points -> Nullable<Int4>,
+        }
+    }
+
+    diesel::table! {
         user_roles (role_id, user_id) {
             role_id -> Uuid,
             user_id -> Uuid,
@@ -632,20 +954,6 @@ pub mod public {
         user_settings (user_id) {
             user_id -> Uuid,
             clan_notifications -> ClanNotifications,
-        }
-    }
-
-    diesel::table! {
-        user_bans (id) {
-            id -> Uuid,
-            user_id -> Uuid,
-            account_status -> Int4,
-            reason -> Text,
-            staff_notes -> Nullable<Text>,
-            created_by -> Nullable<Uuid>,
-            created_at -> Timestamptz,
-            expires_at -> Nullable<Timestamptz>,
-            ended_at -> Nullable<Timestamptz>,
         }
     }
 
@@ -691,7 +999,6 @@ pub mod public {
     diesel::joinable!(levels_created -> users (user_id));
     diesel::joinable!(merge_logs -> users (primary_user));
     diesel::joinable!(notifications -> users (user_id));
-    diesel::joinable!(user_settings -> users (user_id));
     diesel::joinable!(oauth_connected_accounts -> users (user_id));
     diesel::joinable!(oauth_requests -> users (user_id));
     diesel::joinable!(pack_levels -> lists (list_id));
@@ -716,9 +1023,11 @@ pub mod public {
     diesel::joinable!(submissions_enabled -> users (moderator));
     diesel::joinable!(tags -> lists (list_id));
     diesel::joinable!(user_badge_progress -> users (user_id));
+    diesel::joinable!(user_badges -> records (record_id));
     diesel::joinable!(user_badges -> users (user_id));
     diesel::joinable!(user_roles -> roles (role_id));
     diesel::joinable!(user_roles -> users (user_id));
+    diesel::joinable!(user_settings -> users (user_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
         audit_logs,
@@ -727,6 +1036,8 @@ pub mod public {
         clan_invites,
         clan_members,
         clans,
+        clans_created_levels,
+        country_created_levels,
         last_gddl_update,
         level_custom_copies,
         level_notes,
@@ -738,8 +1049,9 @@ pub mod public {
         matview_refresh_log,
         merge_logs,
         merge_requests,
+        min_placement_clans_records,
+        min_placement_country_records,
         notifications,
-        user_settings,
         oauth_connected_accounts,
         oauth_requests,
         oauth_tokens,
@@ -764,7 +1076,9 @@ pub mod public {
         user_badge_progress,
         user_badges,
         user_bans,
+        user_pack_points,
         user_roles,
+        user_settings,
         users,
     );
 }

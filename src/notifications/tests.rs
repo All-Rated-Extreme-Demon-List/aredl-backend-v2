@@ -17,7 +17,7 @@ fn ws_request(path: &str) -> test::TestRequest {
         .insert_header((header::UPGRADE, "websocket"))
         .insert_header((header::CONNECTION, "upgrade"))
         .insert_header((header::SEC_WEBSOCKET_VERSION, "13"))
-        .insert_header((header::SEC_WEBSOCKET_KEY, "testkey=="))
+        .insert_header((header::SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ=="))
 }
 
 #[actix_web::test]

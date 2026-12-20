@@ -1,21 +1,21 @@
 [package]
 name = "aredl-backend"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 
 [dependencies]
-actix-web = "4.14"
-actix-ws = "0.4"
+actix-web = "4.24"
+actix-ws = "0.5"
 actix-rt = "2.11"
-actix-cors = "0.7.1"
-actix-http = "3.13"
+actix-cors = "0.7"
+actix-http = "3.23"
 utoipa = { version = "6", features = ["actix_extras", "uuid", "chrono", "preserve_order", "preserve_path_order", "openapi_extensions", "macros"] }
 utoipa-rapidoc = { version = "7", features = ["actix-web"] }
 cron = "0.17"
 tokio = { version = "1.39", features = ["full"]}
 chrono = {version = "0.4", features = ["serde"]}
 uuid = { version = "1.8", features = ["serde", "v4"] }
-diesel = { version = "2.3", features = ["postgres", "r2d2", "chrono", "uuid", "serde_json"]}
+diesel = { version = "2.4.1", features = ["postgres", "r2d2", "chrono", "uuid", "serde_json"]}
 diesel_migrations = "2.3"
 diesel-derive-enum = { version = "2.1", features = ["postgres"]}
 oauth2 = { version = "5.0", default-features = false, features = ["reqwest", "rustls-tls"] }
@@ -47,9 +47,6 @@ indexmap = "2.14"
 dotenvy = "0.15.7"
 serde_with = "3.21.0"
 chrono-tz = "0.10.4"
-
-[patch.crates-io]
-diesel = { git = "https://github.com/diesel-rs/diesel", rev = "34ca5ea38f41292bed66289363b4a7bd2684605a" }
 
 [lints.clippy]
 # Correctness / panics / unfinished code

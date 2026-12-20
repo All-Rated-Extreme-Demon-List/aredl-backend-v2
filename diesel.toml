@@ -5,6 +5,24 @@
 file = "src/schema/generated.rs"
 schema = "public"
 custom_type_derives = ["diesel::query_builder::QueryId"]
+patch_file = "src/schema/arrays.patch"
+include_views = true
+experimental_infer_nullable_for_views = true
+
+# nullable not properly inferred are kept in custom.rs for now
+[print_schema.public.filter]
+except_tables = [
+    "^badge_level_statistics$",
+    "^clan_member_points$",
+    "^clans_leaderboard$",
+    "^completed_packs$",
+    "^country_leaderboard$",
+    "^packs_points$",
+    "^record_totals$",
+    "^role_permissions_full$",
+    "^submission_totals$",
+    "^user_leaderboard$",
+]
 
 [migrations_directory]
 dir = "migrations"

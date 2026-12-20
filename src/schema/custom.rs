@@ -1,12 +1,12 @@
-// this should be used to declare things like views, which
+// this should be used to declare things like some views, which
 // diesel won't autogenerate in schema.rs
 
 use crate::schema::{
-    audit_logs, bounties, bounty_completed, clan_invites, clans, last_gddl_update,
-    level_custom_copies, level_notes, level_updates, levels, levels_created, merge_requests,
-    pack_levels, pack_tiers, packs, permissions, position_history, position_history_full_view,
-    records, roles, submission_daily_level_stats, submission_history, submissions, user_bans,
-    user_roles, users,
+    audit_logs, bounties, bounty_completed, clan_invites, clans, clans_created_levels,
+    country_created_levels, last_gddl_update, level_custom_copies, level_notes, level_updates,
+    levels, levels_created, merge_requests, min_placement_clans_records, pack_levels, pack_tiers,
+    packs, permissions, position_history, position_history_full_view, records, roles,
+    submission_daily_level_stats, submission_history, submissions, user_bans, user_roles, users,
 };
 
 diesel::table! {
@@ -88,44 +88,6 @@ diesel::table! {
 }
 
 diesel::table! {
-    min_placement_country_records (id) {
-        list_id -> Int2,
-        id -> Uuid,
-        country -> Int4,
-        completion_count -> Int8,
-    }
-}
-
-diesel::table! {
-    min_placement_clans_records (id) {
-        list_id -> Int2,
-        id -> Uuid,
-        clan_id -> Uuid,
-        completion_count -> Int8,
-    }
-}
-
-diesel::table! {
-    country_created_levels (list_id, country, level_id, creator_id) {
-        list_id -> Int2,
-        country -> Int4,
-        level_id -> Uuid,
-        creator_id -> Uuid,
-        order_pos -> Nullable<Int4>,
-    }
-}
-
-diesel::table! {
-    clans_created_levels (list_id, clan_id, level_id, creator_id) {
-        list_id -> Int2,
-        clan_id -> Uuid,
-        level_id -> Uuid,
-        creator_id -> Uuid,
-        order_pos -> Nullable<Int4>,
-    }
-}
-
-diesel::table! {
     completed_packs (list_id, user_id, pack_id) {
         list_id -> Int2,
         user_id -> Uuid,
@@ -182,18 +144,6 @@ diesel::allow_tables_to_appear_in_same_query!(user_leaderboard, clans,);
 diesel::allow_tables_to_appear_in_same_query!(country_leaderboard, levels,);
 diesel::allow_tables_to_appear_in_same_query!(clans_leaderboard, levels,);
 diesel::allow_tables_to_appear_in_same_query!(clans_leaderboard, clans,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_country_records, users,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_country_records, records,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_country_records, levels,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_clans_records, users,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_clans_records, records,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_clans_records, levels,);
-diesel::allow_tables_to_appear_in_same_query!(min_placement_clans_records, clans,);
-diesel::allow_tables_to_appear_in_same_query!(country_created_levels, levels,);
-diesel::allow_tables_to_appear_in_same_query!(country_created_levels, users,);
-diesel::allow_tables_to_appear_in_same_query!(clans_created_levels, levels,);
-diesel::allow_tables_to_appear_in_same_query!(clans_created_levels, clans,);
-diesel::allow_tables_to_appear_in_same_query!(clans_created_levels, users,);
 diesel::allow_tables_to_appear_in_same_query!(completed_packs, users,);
 diesel::allow_tables_to_appear_in_same_query!(completed_packs, packs,);
 diesel::allow_tables_to_appear_in_same_query!(completed_packs, pack_tiers,);
