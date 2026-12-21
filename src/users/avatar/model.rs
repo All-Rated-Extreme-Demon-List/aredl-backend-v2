@@ -83,6 +83,13 @@ impl ResponseError for RefreshError {
 
 impl AvatarRefresher {
     pub fn new(providers: &ProvidersAppState) -> Result<Self, StartupError> {
+        Self::from_bot_token(providers, &get_secret("DISCORD_BOT_TOKEN")?)
+    }
+
+    pub(crate) fn from_bot_token(
+        providers: &ProvidersAppState,
+        bot_token: &str,
+    ) -> Result<Self, StartupError> {
         let discord_base = providers.context.discord_auth.as_ref().map_or_else(
             || "https://discord.com".to_owned(),
             |auth| auth.api_base_uri.clone(),
@@ -92,7 +99,6 @@ impl AvatarRefresher {
                 "Failed to start Discord avatar refresh HTTP client: {error}"
             ))
         })?;
-        let bot_token = get_secret("DISCORD_BOT_TOKEN")?;
         let mut authorization =
             HeaderValue::from_str(&format!("Bot {bot_token}")).map_err(|error| {
                 StartupError::Init(format!("Invalid Discord bot authorization header: {error}"))

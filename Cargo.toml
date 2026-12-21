@@ -48,6 +48,9 @@ dotenvy = "0.15.7"
 serde_with = "3.21.0"
 chrono-tz = "0.10.4"
 
+[dev-dependencies]
+actix-service = "2.1"
+
 [lints.clippy]
 # Correctness / panics / unfinished code
 unwrap_used = "warn"

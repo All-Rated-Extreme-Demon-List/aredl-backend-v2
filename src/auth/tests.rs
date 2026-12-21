@@ -6,9 +6,9 @@ use {
     },
     crate::{
         auth::{Permission, create_test_token, oauth::OAuthProvider, token},
-        providers::test_utils::{clear_oauth_env, set_oauth_env},
+        providers::context::patreon::TEST_PATREON_CAMPAIGN_ID,
         roles::test_utils::create_test_role_with_permission,
-        test_utils::init_test_app,
+        test_utils::{init_test_app, init_test_app_with_oauth},
         users::test_utils::create_test_user,
     },
     actix_http::StatusCode,
@@ -19,9 +19,6 @@ use {
     httpmock::{Mock, prelude::*},
     serial_test::serial,
 };
-
-#[cfg(test)]
-const TEST_PATREON_CAMPAIGN_ID: &str = "campaign_aredl";
 
 #[cfg(test)]
 async fn mock_patreon_code_exchange<'a>(
@@ -109,14 +106,8 @@ async fn mock_patreon_identity<'a>(
 
 #[actix_web::test]
 async fn discord_auth_redirects_to_discord() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
     let discord_base_url = "https://test-discord.com";
-    set_oauth_env(OAuthProvider::Discord, discord_base_url);
-
-    let (app, _, _, _) = init_test_app().await;
+    let (app, _, _, _) = init_test_app_with_oauth(OAuthProvider::Discord, discord_base_url).await;
 
     let req = test::TestRequest::get().uri("/auth/discord").to_request();
     let resp = test::call_service(&app, req).await;
@@ -142,13 +133,8 @@ async fn discord_auth_redirects_to_discord() {
 #[actix_web::test]
 #[serial]
 async fn discord_auth_allows_localhost_callback_by_default() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-    set_oauth_env(OAuthProvider::Discord, "https://test-discord.com");
-
-    let (app, _, _, _) = init_test_app().await;
+    let (app, _, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, "https://test-discord.com").await;
 
     let req = test::TestRequest::get()
         .uri("/auth/discord?callback=http://localhost:3000/login")
@@ -161,13 +147,8 @@ async fn discord_auth_allows_localhost_callback_by_default() {
 #[actix_web::test]
 #[serial]
 async fn discord_auth_rejects_untrusted_callback() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-    set_oauth_env(OAuthProvider::Discord, "https://test-discord.com");
-
-    let (app, _, _, _) = init_test_app().await;
+    let (app, _, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, "https://test-discord.com").await;
 
     let req = test::TestRequest::get()
         .uri("/auth/discord?callback=https://unauthorized.com")
@@ -180,13 +161,8 @@ async fn discord_auth_rejects_untrusted_callback() {
 #[actix_web::test]
 #[serial]
 async fn discord_auth_allows_configured_subdomain_callback() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-    set_oauth_env(OAuthProvider::Discord, "https://test-discord.com");
-
-    let (app, _, _, _) = init_test_app().await;
+    let (app, _, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, "https://test-discord.com").await;
 
     let req = test::TestRequest::get()
         .uri("/auth/discord?callback=https://app.example.com/login")
@@ -212,11 +188,6 @@ async fn patreon_link_requires_authentication() {
 #[actix_web::test]
 #[serial]
 async fn patreon_link_rejects_untrusted_callback() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-
     let (app, db, auth, _) = init_test_app().await;
     let (user_id, _) = create_test_user(&db, None).await;
     let token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
@@ -234,16 +205,9 @@ async fn patreon_link_rejects_untrusted_callback() {
 #[actix_web::test]
 #[serial]
 async fn patreon_link_returns_authorize_url() {
-    clear_oauth_env(OAuthProvider::Patreon);
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
-
-    let (app, db, auth, _) = init_test_app().await;
+    let (app, db, auth, _) =
+        init_test_app_with_oauth(OAuthProvider::Patreon, &server.base_url()).await;
     let (user_id, _) = create_test_user(&db, None).await;
     let token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
 
@@ -263,8 +227,6 @@ async fn patreon_link_returns_authorize_url() {
     assert!(authorize_url.contains("client_id=test_patreon_client_id"));
     assert!(authorize_url.contains("scope=identity"));
     assert!(authorize_url.contains("state="));
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
@@ -413,8 +375,6 @@ async fn refresh_fails_with_expired_token() {
 
 #[actix_web::test]
 async fn create_api_key_generates_token() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("DISCORD_SKIP_DISCOVERY", "1") };
     let (app, db, auth, _) = init_test_app().await;
     let (user_id, _) = create_test_user(&db, None).await;
     let token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
@@ -495,9 +455,8 @@ async fn discord_callback_returns_auth() {
         })
         .await;
 
-    set_oauth_env(OAuthProvider::Discord, &server.base_url());
-
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, &server.base_url()).await;
 
     seed_oauth_request(
         &db,
@@ -526,11 +485,6 @@ async fn discord_callback_returns_auth() {
 #[actix_web::test]
 #[serial]
 async fn discord_callback_with_callback_url_redirects() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("AUTH_CALLBACK_ALLOWED_DOMAINS", "example.com") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("AUTH_CALLBACK_ALLOW_LOCALHOST") };
-
     let server = MockServer::start_async().await;
 
     server
@@ -565,9 +519,8 @@ async fn discord_callback_with_callback_url_redirects() {
         })
         .await;
 
-    set_oauth_env(OAuthProvider::Discord, &server.base_url());
-
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, &server.base_url()).await;
 
     seed_oauth_request(
         &db,
@@ -597,17 +550,12 @@ async fn discord_callback_with_callback_url_redirects() {
 #[actix_web::test]
 #[serial]
 async fn patreon_callback_links_current_site_user() {
-    clear_oauth_env(OAuthProvider::Patreon);
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("PATREON_CAMPAIGN_ID", TEST_PATREON_CAMPAIGN_ID) };
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
-
     mock_patreon_code_exchange(&server, "abc", "patreon_access").await;
     mock_patreon_identity(&server, "patreon_access", "patreon_123", "Patron One").await;
 
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Patreon, &server.base_url()).await;
     create_test_role_with_permission(&db, 5, Permission::SubmissionPriority).await;
     let (user_id, _) = create_test_user(&db, None).await;
 
@@ -630,24 +578,17 @@ async fn patreon_callback_links_current_site_user() {
         patreon_connections_for_user(&db, user_id),
         vec!["patreon_123"]
     );
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_callback_rejects_patreon_link_connected_to_another_user() {
-    clear_oauth_env(OAuthProvider::Patreon);
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("PATREON_CAMPAIGN_ID", TEST_PATREON_CAMPAIGN_ID) };
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
-
     mock_patreon_code_exchange(&server, "abc", "patreon_access").await;
     mock_patreon_identity(&server, "patreon_access", "patreon_123", "Patron One").await;
 
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Patreon, &server.base_url()).await;
     let (previous_user, _) = create_test_user(&db, None).await;
     let (current_user, _) = create_test_user(&db, None).await;
 
@@ -679,24 +620,17 @@ async fn patreon_callback_rejects_patreon_link_connected_to_another_user() {
         vec!["patreon_123"]
     );
     assert!(patreon_connections_for_user(&db, current_user).is_empty());
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_callback_replaces_current_users_old_patreon_link() {
-    clear_oauth_env(OAuthProvider::Patreon);
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("PATREON_CAMPAIGN_ID", TEST_PATREON_CAMPAIGN_ID) };
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
-
     mock_patreon_code_exchange(&server, "abc", "patreon_access").await;
     mock_patreon_identity(&server, "patreon_access", "patreon_new", "Patron Two").await;
 
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Patreon, &server.base_url()).await;
     create_test_role_with_permission(&db, 5, Permission::SubmissionPriority).await;
     let (current_user, _) = create_test_user(&db, None).await;
 
@@ -727,14 +661,12 @@ async fn patreon_callback_replaces_current_users_old_patreon_link() {
         patreon_connections_for_user(&db, current_user),
         vec!["patreon_new"]
     );
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 async fn discord_callback_fails_with_invalid_state() {
-    set_oauth_env(OAuthProvider::Discord, "https://test-discord.com");
-    let (app, db, _, _) = init_test_app().await;
+    let (app, db, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, "https://test-discord.com").await;
 
     seed_oauth_request(
         &db,
@@ -755,8 +687,8 @@ async fn discord_callback_fails_with_invalid_state() {
 
 #[actix_web::test]
 async fn discord_callback_fails_without_oauth_request() {
-    set_oauth_env(OAuthProvider::Discord, "https://test-discord.com");
-    let (app, _, _, _) = init_test_app().await;
+    let (app, _, _, _) =
+        init_test_app_with_oauth(OAuthProvider::Discord, "https://test-discord.com").await;
 
     let req = test::TestRequest::get()
         .uri("/auth/discord/callback?code=abc&state=nonexistent_state")

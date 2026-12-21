@@ -11,7 +11,22 @@ use super::super::{
     model::{ContentMetadata, NormalizedProviderMatch, Provider, ProviderId, ProviderUsage},
 };
 
-pub struct MedalProvider;
+pub struct MedalProvider {
+    api_base: String,
+}
+
+impl MedalProvider {
+    pub fn new(api_base: String) -> Self {
+        Self { api_base }
+    }
+
+    pub(crate) fn from_env() -> Self {
+        Self::new(
+            std::env::var("MEDAL_API_BASE_URL")
+                .unwrap_or_else(|_| "https://medal.tv/api".to_owned()),
+        )
+    }
+}
 
 #[async_trait]
 impl Provider for MedalProvider {
@@ -78,10 +93,7 @@ impl Provider for MedalProvider {
         matched: &NormalizedProviderMatch,
         context: &ProviderContext,
     ) -> Result<Option<ContentMetadata>, ApiError> {
-        let medal_base = std::env::var("MEDAL_API_BASE_URL")
-            .unwrap_or_else(|_| "https://medal.tv/api".to_owned());
-
-        let url = format!("{}/content/{}", medal_base, matched.content_id);
+        let url = format!("{}/content/{}", self.api_base, matched.content_id);
 
         let response = context
             .http

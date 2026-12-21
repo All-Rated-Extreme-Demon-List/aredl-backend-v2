@@ -1,11 +1,12 @@
+use crate::app_data::auth::AuthAppState;
 use crate::app_data::db::DbAppState;
 use crate::auth::OAuthOptions;
 use crate::auth::oauth::OAuthProvider;
 use crate::auth::oauth::{OAuthCallbackQuery, OAuthRequestData, exchange_oauth_code};
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
-use crate::get_secret;
 use crate::providers::ProvidersAppState;
+use crate::providers::context::patreon::load_campaign_id;
 use crate::schema::oauth_connected_accounts;
 use crate::utils::patreon::grant_patreon_plus;
 use actix_http::header;
@@ -93,13 +94,14 @@ struct PatreonRelationshipData {
 #[post("", wrap = "UserAuth::load()")]
 async fn patreon_link(
     db: web::Data<Arc<DbAppState>>,
+    auth: web::Data<Arc<AuthAppState>>,
     providers: web::Data<Arc<ProvidersAppState>>,
     authenticated: Authenticated,
     options: Option<web::Json<OAuthOptions>>,
 ) -> Result<HttpResponse, ApiError> {
     let options = options.map(Json::into_inner).unwrap_or_default();
 
-    options.validate()?;
+    options.validate(&auth)?;
 
     let patreon_auth = providers
         .context
@@ -177,7 +179,7 @@ async fn patreon_callback(
         request_data.pkce_verifier.clone(),
     )
     .await?;
-    let campaign_id = get_secret("PATREON_CAMPAIGN_ID")?;
+    let campaign_id = load_campaign_id()?;
     let patreon_user = fetch_patreon_identity(
         &providers.context.http,
         &access_token,

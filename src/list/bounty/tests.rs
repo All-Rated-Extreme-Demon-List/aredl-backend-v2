@@ -2,7 +2,7 @@
 use {
     crate::{
         app_data::providers::{
-            context::{ProviderContext, google::new_google_context},
+            context::ProviderContext,
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
         },
@@ -21,8 +21,8 @@ use {
         providers::{
             ProvidersAppState,
             test_utils::{
-                clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
-                seed_oauth_token, set_oauth_env,
+                mock_google_token_endpoint, mock_youtube_videos_endpoint, seed_oauth_token,
+                test_oauth_context,
             },
         },
         test_utils::*,
@@ -464,15 +464,11 @@ async fn bounty_target_count_closes_and_stays_strict() {
 #[actix_web::test]
 #[serial]
 async fn bounty_completion_uses_fetched_video_timestamp() {
-    clear_oauth_env(OAuthProvider::Google);
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     mock_google_token_endpoint(&server, 3600, "test_access").await;
     let yt_mock =
         mock_youtube_videos_endpoint(&server, "xvFZjo5PgG0", "2009-10-25T06:57:33Z").await;
-    let google_auth = new_google_context()
-        .await
-        .expect("Failed to create Google OAuth context");
+    let google_auth = test_oauth_context(OAuthProvider::Google, &server.base_url());
     let providers_app_state = Arc::new(ProvidersAppState::new(
         ProviderRegistry::new(vec![Arc::new(YouTubeProvider) as Arc<dyn Provider>]),
         ProviderContext {
@@ -567,6 +563,4 @@ async fn bounty_completion_uses_fetched_video_timestamp() {
     assert_eq!(yt_mock.calls_async().await, 2);
     assert_eq!(count_test_bounty_completions(&db, inside_bounty.id), 1);
     assert_eq!(count_test_bounty_completions(&db, outside_bounty.id), 0);
-
-    clear_oauth_env(OAuthProvider::Google);
 }

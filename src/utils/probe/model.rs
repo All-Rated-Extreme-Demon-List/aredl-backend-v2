@@ -193,9 +193,9 @@ impl ContentDataLocation {
             ffprobe_field.data.is_none() && info.is_mp4_like() && info.moov_offset().is_some()
         });
 
-        if try_mp4_moov {
-            if let Some(info) = exif_info {
-                if let Some(moov_offset) = info.moov_offset() {
+        if try_mp4_moov
+            && let Some(info) = exif_info
+                && let Some(moov_offset) = info.moov_offset() {
                     match self.fetch_from_offset(moov_offset).await {
                         Err(_e) => {}
                         Ok(moov_bytes) => {
@@ -226,8 +226,6 @@ impl ContentDataLocation {
                         }
                     }
                 }
-            }
-        }
 
         Ok(ProbeResponse {
             probed_url: self.url.clone(),

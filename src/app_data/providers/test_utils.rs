@@ -1,120 +1,95 @@
 #[cfg(test)]
 use {
-    crate::providers::context::backend_oauth::oauth_token_aad,
+    crate::providers::context::backend_oauth::{
+        BackendGrantType, BackendTokenState, OAuthProviderContext, oauth_token_aad,
+    },
     crate::{
         app_data::{db::DbAppState, providers::context::decrypt_db_token_value},
-        auth::oauth::OAuthProvider,
+        auth::oauth::{OAuthClientConfig, OAuthProvider},
+        providers::{ProvidersAppState, context::ProviderContext},
         schema::oauth_tokens,
     },
     chrono::{DateTime, Utc},
     diesel::prelude::*,
     httpmock::{Mock, prelude::*},
+    std::sync::Arc,
 };
 
 #[cfg(test)]
-fn set_token_encryption_env() {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe {
-        std::env::set_var(
-            "OAUTH_TOKEN_ENCRYPTION_KEY",
-            "l/ai+o6bpEWvvdzYuiIHbbN5TeQo8pMaqbZ3u1bvEa4=",
-        )
-    };
+pub(crate) fn test_oauth_providers(
+    provider: OAuthProvider,
+    server_base: &str,
+) -> ProvidersAppState {
+    let mut context = ProviderContext::default();
+    let oauth = Some(Arc::new(test_oauth_context(provider, server_base)));
+    match provider {
+        OAuthProvider::Discord => context.discord_auth = oauth,
+        OAuthProvider::Patreon => context.patreon_auth = oauth,
+        OAuthProvider::Google => context.google_auth = oauth,
+        OAuthProvider::Twitch => context.twitch_auth = oauth,
+    }
+
+    ProvidersAppState::from_context(context)
 }
 
 #[cfg(test)]
-pub fn set_oauth_env(provider: OAuthProvider, server_base: &str) {
-    if provider != OAuthProvider::Discord {
-        set_token_encryption_env();
-    }
-
-    let (env_key, value) = match provider {
-        OAuthProvider::Discord => (
-            "DISCORD_OAUTH_CLIENT_CONFIG",
-            format!(
-                r#"{{
-                    "client_id": "test_discord_client_id",
-                    "client_secret": "test_discord_client_secret",
-                    "issuer_uri": "{server_base}",
-                    "authorize_uri": "{server_base}/oauth2/authorize",
-                    "token_uri": "{server_base}/api/oauth2/token",
-                    "api_base_uri": "{server_base}",
-                    "redirect_uri": "https://example.com/discord/callback",
-                    "scopes": ["identify"],
-                    "use_pkce": true,
-                    "use_openid_scope": true,
-                    "auth_type": "request_body"
-                }}"#
-            ),
-        ),
+pub(crate) fn test_oauth_context(
+    provider: OAuthProvider,
+    server_base: &str,
+) -> OAuthProviderContext {
+    let (service, token_path, grant, scopes): (_, _, _, &[_]) = match provider {
+        OAuthProvider::Discord => ("discord", "/api/oauth2/token", None, &["identify"]),
         OAuthProvider::Google => (
-            "GOOGLE_OAUTH_CLIENT_CONFIG",
-            format!(
-                r#"{{
-                    "client_id": "test_client_id",
-                    "client_secret": "test_client_secret",
-                    "token_uri": "{server_base}/token",
-                    "api_base_uri": "{server_base}",
-                    "issuer_uri": "{server_base}",
-                    "authorize_uri": "{server_base}/oauth2/authorize",
-                    "redirect_uri": "https://example.com/google/callback"
-                }}"#
-            ),
+            "google",
+            "/token",
+            Some(BackendGrantType::RefreshToken),
+            &[],
         ),
         OAuthProvider::Patreon => (
-            "PATREON_OAUTH_CLIENT_CONFIG",
-            format!(
-                r#"{{
-                    "client_id": "test_patreon_client_id",
-                    "client_secret": "test_patreon_client_secret",
-                    "issuer_uri": "{server_base}/oauth2/authorize",
-                    "authorize_uri": "{server_base}/oauth2/authorize",
-                    "token_uri": "{server_base}/api/oauth2/token",
-                    "api_base_uri": "{server_base}",
-                    "redirect_uri": "https://example.com/patreon/callback",
-                    "scopes": ["identity", "identity.memberships"],
-                    "use_pkce": false,
-                    "use_openid_scope": false,
-                    "auth_type": "request_body"
-                }}"#
-            ),
+            "patreon",
+            "/api/oauth2/token",
+            Some(BackendGrantType::RefreshToken),
+            &["identity", "identity.memberships"],
         ),
         OAuthProvider::Twitch => (
-            "TWITCH_OAUTH_CLIENT_CONFIG",
-            format!(
-                r#"{{
-                    "client_id": "test_twitch_client_id",
-                    "client_secret": "test_twitch_client_secret",
-                    "token_uri": "{server_base}/oauth2/token",
-                    "api_base_uri": "{server_base}",
-                    "issuer_uri": "{server_base}",
-                    "authorize_uri": "{server_base}/oauth2/authorize",
-                    "redirect_uri": "https://example.com/twitch/callback"
-                }}"#
-            ),
+            "twitch",
+            "/oauth2/token",
+            Some(BackendGrantType::ClientCredentials),
+            &[],
         ),
     };
-
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(env_key, value) };
-}
-
-#[cfg(test)]
-pub fn clear_oauth_env(provider: OAuthProvider) {
-    let env_key = match provider {
-        OAuthProvider::Discord => "DISCORD_OAUTH_CLIENT_CONFIG",
-        OAuthProvider::Google => "GOOGLE_OAUTH_CLIENT_CONFIG",
-        OAuthProvider::Patreon => "PATREON_OAUTH_CLIENT_CONFIG",
-        OAuthProvider::Twitch => "TWITCH_OAUTH_CLIENT_CONFIG",
+    let client_prefix = if provider == OAuthProvider::Google {
+        "test".to_owned()
+    } else {
+        format!("test_{service}")
     };
-
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var(env_key) };
-
-    if provider != OAuthProvider::Discord {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var("OAUTH_TOKEN_ENCRYPTION_KEY") };
-    }
+    let config = OAuthClientConfig {
+        client_id: format!("{client_prefix}_client_id"),
+        client_secret: format!("{client_prefix}_client_secret"),
+        authorize_uri: Some(format!("{server_base}/oauth2/authorize")),
+        token_uri: format!("{server_base}{token_path}"),
+        api_base_uri: None,
+        redirect_uri: Some(format!("https://example.com/{service}/callback")),
+        return_path: None,
+        scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        use_pkce: Some(provider == OAuthProvider::Discord),
+        auth_type: None,
+    };
+    let context = match provider {
+        OAuthProvider::Google | OAuthProvider::Twitch => OAuthProviderContext::new_backend_only(
+            provider,
+            config,
+            server_base.to_owned(),
+            BackendTokenState::new(grant.expect("expected a backend OAuth grant")),
+        ),
+        OAuthProvider::Discord | OAuthProvider::Patreon => OAuthProviderContext::new(
+            provider,
+            config,
+            server_base.to_owned(),
+            grant.map(BackendTokenState::new),
+        ),
+    };
+    context.expect("Failed to initialize mock OAuth context")
 }
 
 #[cfg(test)]

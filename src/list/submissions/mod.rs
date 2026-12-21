@@ -15,3 +15,4 @@ pub mod tests;
 
 pub use model::*;
 pub use routes::{ApiDoc, init_routes};
+pub(crate) use sync::providers as records_providers;

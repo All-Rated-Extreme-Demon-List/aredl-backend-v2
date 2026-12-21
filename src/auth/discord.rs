@@ -90,11 +90,12 @@ struct AuthResponse {
 #[get("")]
 async fn discord_auth(
     db: web::Data<Arc<DbAppState>>,
+    auth: web::Data<Arc<AuthAppState>>,
     providers: web::Data<Arc<ProvidersAppState>>,
     options: web::Query<OAuthOptions>,
 ) -> Result<HttpResponse, ApiError> {
     if options.callback.is_some() {
-        options.validate()?;
+        options.validate(&auth)?;
     }
 
     let discord_provider = providers

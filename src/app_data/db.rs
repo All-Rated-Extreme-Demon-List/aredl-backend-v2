@@ -9,8 +9,9 @@ use std::sync::Arc;
 use strum::IntoEnumIterator as _;
 #[cfg(test)]
 use {
-    diesel::{r2d2, PgConnection},
-    std::sync::Once,
+    crate::test_utils::read_dotenv_value,
+    diesel::{PgConnection, r2d2},
+    std::sync::{LazyLock, Once},
 };
 
 type Pool = r2d2::Pool<ConnectionManager<PgConnection>>;
@@ -95,12 +96,17 @@ pub fn init_app_state() -> Result<Arc<DbAppState>, StartupError> {
 static INIT_DB: Once = Once::new();
 
 #[cfg(test)]
-fn init_test_db_schema_and_seed() {
-    INIT_DB.call_once(|| {
-        let test_db_url =
-            std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL must be set");
+static TEST_DATABASE_URL: LazyLock<String> = LazyLock::new(|| {
+    std::env::var("TEST_DATABASE_URL")
+        .ok()
+        .or_else(|| read_dotenv_value("TEST_DATABASE_URL"))
+        .expect("TEST_DATABASE_URL must be set for running tests")
+});
 
-        let mut conn = PgConnection::establish(&test_db_url).expect("Failed to connect to test DB");
+#[cfg(test)]
+fn init_test_db_schema_and_seed(test_db_url: &str) {
+    INIT_DB.call_once(|| {
+        let mut conn = PgConnection::establish(test_db_url).expect("Failed to connect to test DB");
 
         conn.revert_all_migrations(MIGRATIONS)
             .expect("Failed to revert migrations");
@@ -116,10 +122,8 @@ fn init_test_db_schema_and_seed() {
 pub fn init_test_db_state() -> Arc<DbAppState> {
     use diesel::r2d2::TestCustomizer;
 
-    init_test_db_schema_and_seed();
-
-    let test_db_url = std::env::var("TEST_DATABASE_URL")
-        .expect("TEST_DATABASE_URL must be set for running tests");
+    let test_db_url = TEST_DATABASE_URL.as_str();
+    init_test_db_schema_and_seed(test_db_url);
 
     let manager = ConnectionManager::<PgConnection>::new(test_db_url);
     let pool = r2d2::Pool::builder()

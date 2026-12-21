@@ -44,11 +44,10 @@ impl Provider for MegaProvider {
             return None;
         }
 
-        if let Some(key) = &key {
-            if !is_ascii_id(key, 1, 256) {
+        if let Some(key) = &key
+            && !is_ascii_id(key, 1, 256) {
                 return None;
             }
-        }
 
         Some(ProviderMatch {
             provider: ProviderId::Mega,

@@ -1,5 +1,6 @@
 #[cfg(test)]
 use {
+    super::{pemonlist::Pemonlist, providers::RecordsProviders},
     crate::auth::create_test_token,
     crate::list::List,
     crate::list::levels::test_utils::{create_test_level_for_list, set_test_level_gd_id},
@@ -10,10 +11,14 @@ use {
         test_utils::*,
         users::test_utils::{create_test_user, set_test_user_discord_id},
     },
-    actix_web::test::{self, read_body_json},
+    actix_web::{
+        http::StatusCode,
+        test::{self, read_body_json},
+    },
     httpmock::prelude::*,
     serde_json::{Value, json},
     serial_test::serial,
+    std::sync::Arc,
 };
 
 #[actix_web::test]
@@ -41,15 +46,12 @@ async fn sync_pemonlist() {
         })
         .await;
 
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe {
-        std::env::set_var(
-            "PEMONLIST_API_URL",
-            format!("{}/api/player", server.base_url()),
-        )
-    };
-
-    let (app, db, auth, _) = init_test_app().await;
+    let pemonlist = Pemonlist::new(format!("{}/api/player", server.base_url()));
+    let (app, db, auth, _) = init_test_app_with(TestAppOptions {
+        records_providers: Some(Arc::new(RecordsProviders::new(vec![Arc::new(pemonlist)]))),
+        ..TestAppOptions::default()
+    })
+    .await;
     let (user_id, _) = create_test_user(&db, None).await;
 
     set_test_user_discord_id(&db, user_id, "550348841396994048").await;
@@ -58,6 +60,17 @@ async fn sync_pemonlist() {
     set_test_level_gd_id(&db, level_uuid, 12345).await;
 
     let token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
+
+    let unsupported = test::TestRequest::post()
+        .uri("/classic/submissions/sync/pemonlist")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let resp = test::call_service(&app, unsupported).await;
+    assert_error_response!(
+        resp,
+        StatusCode::BAD_REQUEST,
+        Some("This provider is not supported to sync records for this list"),
+    );
 
     let req = test::TestRequest::post()
         .uri("/platformer/submissions/sync/pemonlist")
@@ -120,15 +133,12 @@ async fn sync_pemonlist_preserves_verification_flag() {
         })
         .await;
 
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe {
-        std::env::set_var(
-            "PEMONLIST_API_URL",
-            format!("{}/api/player", server.base_url()),
-        )
-    };
-
-    let (app, db, auth, _) = init_test_app().await;
+    let pemonlist = Pemonlist::new(format!("{}/api/player", server.base_url()));
+    let (app, db, auth, _) = init_test_app_with(TestAppOptions {
+        records_providers: Some(Arc::new(RecordsProviders::new(vec![Arc::new(pemonlist)]))),
+        ..TestAppOptions::default()
+    })
+    .await;
     let (user_id, _) = create_test_user(&db, None).await;
 
     set_test_user_discord_id(&db, user_id, "550348841396994048").await;

@@ -4,18 +4,15 @@ use {
         app_data::providers::model::{Provider as _, ProviderId},
         auth::oauth::OAuthProvider,
         providers::{
-            context::{
-                ProviderContext, google::new_google_context, patreon::new_patreon_context,
-                twitch::new_twitch_context,
-            },
+            context::ProviderContext,
             init_app_state,
             list::{medal::MedalProvider, twitch::TwitchProvider, youtube::YouTubeProvider},
             test_utils::{
-                clear_oauth_env, mock_google_token_endpoint, mock_google_token_refresh_endpoint,
+                mock_google_token_endpoint, mock_google_token_refresh_endpoint,
                 mock_medal_content_endpoint, mock_patreon_token_endpoint,
                 mock_twitch_token_endpoint, mock_twitch_videos_endpoint,
                 mock_youtube_videos_endpoint, raw_stored_oauth_refresh_token, seed_oauth_token,
-                set_oauth_env, stored_oauth_refresh_token,
+                stored_oauth_refresh_token, test_oauth_context,
             },
         },
         test_utils::init_test_app,
@@ -316,18 +313,13 @@ async fn reject_unsupported_or_malformed_urls() {
 #[actix_web::test]
 #[serial]
 async fn google_auth_fetches_once_then_uses_cache() {
-    clear_oauth_env(OAuthProvider::Google);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Google, Some("refresh_a"));
 
     let mock = mock_google_token_refresh_endpoint(&server, 3600, "token1", "refresh_a", None).await;
 
-    let state = new_google_context()
-        .await
-        .expect("expected Google OAuth context");
+    let state = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let t1 = state.get_access_token(&db).await.unwrap();
     let t2 = state.get_access_token(&db).await.unwrap();
@@ -344,17 +336,12 @@ async fn google_auth_fetches_once_then_uses_cache() {
         1,
         "should only request token once"
     );
-
-    clear_oauth_env(OAuthProvider::Google);
 }
 
 #[actix_web::test]
 #[serial]
 async fn google_auth_refreshes_when_immediately_expired() {
-    clear_oauth_env(OAuthProvider::Google);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Google, Some("refresh_a"));
 
@@ -365,9 +352,7 @@ async fn google_auth_refreshes_when_immediately_expired() {
         mock_google_token_refresh_endpoint(&server, 60, "token2", "refresh_b", Some("refresh_c"))
             .await;
 
-    let state = new_google_context()
-        .await
-        .expect("expected Google OAuth context");
+    let state = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     let _ = state.get_access_token(&db).await.unwrap();
@@ -378,17 +363,12 @@ async fn google_auth_refreshes_when_immediately_expired() {
         stored_oauth_refresh_token(&db, OAuthProvider::Google),
         "refresh_c"
     );
-
-    clear_oauth_env(OAuthProvider::Google);
 }
 
 #[actix_web::test]
 #[serial]
 async fn google_auth_refreshes_after_expiry() {
-    clear_oauth_env(OAuthProvider::Google);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Google, Some("refresh_a"));
 
@@ -399,9 +379,7 @@ async fn google_auth_refreshes_after_expiry() {
         mock_google_token_refresh_endpoint(&server, 61, "token2", "refresh_b", Some("refresh_c"))
             .await;
 
-    let state = new_google_context()
-        .await
-        .expect("expected Google OAuth context");
+    let state = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
@@ -413,25 +391,18 @@ async fn google_auth_refreshes_after_expiry() {
         stored_oauth_refresh_token(&db, OAuthProvider::Google),
         "refresh_c"
     );
-
-    clear_oauth_env(OAuthProvider::Google);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_auth_fetches_once_then_uses_cache() {
-    clear_oauth_env(OAuthProvider::Patreon);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Patreon, Some("refresh_a"));
 
     let mock = mock_patreon_token_endpoint(&server, 3600, "token1", "refresh_a", "refresh_b").await;
 
-    let state = new_patreon_context()
-        .await
-        .expect("expected Patreon OAuth context");
+    let state = test_oauth_context(OAuthProvider::Patreon, &server.base_url());
 
     let t1 = state.get_access_token(&db).await.unwrap();
     let t2 = state.get_access_token(&db).await.unwrap();
@@ -447,17 +418,12 @@ async fn patreon_auth_fetches_once_then_uses_cache() {
         1,
         "should only request token once"
     );
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_auth_refreshes_when_immediately_expired() {
-    clear_oauth_env(OAuthProvider::Patreon);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Patreon, Some("refresh_a"));
 
@@ -466,9 +432,7 @@ async fn patreon_auth_refreshes_when_immediately_expired() {
     let second_mock =
         mock_patreon_token_endpoint(&server, 60, "token2", "refresh_b", "refresh_c").await;
 
-    let state = new_patreon_context()
-        .await
-        .expect("expected Patreon OAuth context");
+    let state = test_oauth_context(OAuthProvider::Patreon, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     let _ = state.get_access_token(&db).await.unwrap();
@@ -479,17 +443,12 @@ async fn patreon_auth_refreshes_when_immediately_expired() {
         stored_oauth_refresh_token(&db, OAuthProvider::Patreon),
         "refresh_c"
     );
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_auth_refreshes_after_expiry() {
-    clear_oauth_env(OAuthProvider::Patreon);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Patreon, Some("refresh_a"));
 
@@ -498,9 +457,7 @@ async fn patreon_auth_refreshes_after_expiry() {
     let second_mock =
         mock_patreon_token_endpoint(&server, 61, "token2", "refresh_b", "refresh_c").await;
 
-    let state = new_patreon_context()
-        .await
-        .expect("expected Patreon OAuth context");
+    let state = test_oauth_context(OAuthProvider::Patreon, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
@@ -512,17 +469,12 @@ async fn patreon_auth_refreshes_after_expiry() {
         stored_oauth_refresh_token(&db, OAuthProvider::Patreon),
         "refresh_c"
     );
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn patreon_auth_returns_error_for_failed_token_response() {
-    clear_oauth_env(OAuthProvider::Patreon);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Patreon, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Patreon, Some("refresh_a"));
 
@@ -533,29 +485,20 @@ async fn patreon_auth_returns_error_for_failed_token_response() {
         })
         .await;
 
-    let state = new_patreon_context()
-        .await
-        .expect("expected Patreon OAuth context");
+    let state = test_oauth_context(OAuthProvider::Patreon, &server.base_url());
 
     state.get_access_token(&db).await.unwrap_err();
-
-    clear_oauth_env(OAuthProvider::Patreon);
 }
 
 #[actix_web::test]
 #[serial]
 async fn twitch_auth_fetches_once_then_uses_cache() {
-    clear_oauth_env(OAuthProvider::Twitch);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Twitch, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
 
     let mock = mock_twitch_token_endpoint(&server, 3600, "token1").await;
 
-    let state = new_twitch_context()
-        .await
-        .expect("expected Twitch OAuth context");
+    let state = test_oauth_context(OAuthProvider::Twitch, &server.base_url());
 
     let t1 = state.get_access_token(&db).await.unwrap();
     let t2 = state.get_access_token(&db).await.unwrap();
@@ -567,24 +510,17 @@ async fn twitch_auth_fetches_once_then_uses_cache() {
         1,
         "should only request token once"
     );
-
-    clear_oauth_env(OAuthProvider::Twitch);
 }
 
 #[actix_web::test]
 #[serial]
 async fn twitch_auth_refreshes_when_immediately_expired() {
-    clear_oauth_env(OAuthProvider::Twitch);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Twitch, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
 
     let mock = mock_twitch_token_endpoint(&server, 60, "token1").await;
 
-    let state = new_twitch_context()
-        .await
-        .expect("expected Twitch OAuth context");
+    let state = test_oauth_context(OAuthProvider::Twitch, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     let _ = state.get_access_token(&db).await.unwrap();
@@ -594,41 +530,29 @@ async fn twitch_auth_refreshes_when_immediately_expired() {
         2,
         "should refresh due to immediate expiry"
     );
-
-    clear_oauth_env(OAuthProvider::Twitch);
 }
 
 #[actix_web::test]
 #[serial]
 async fn twitch_auth_refreshes_after_expiry() {
-    clear_oauth_env(OAuthProvider::Twitch);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Twitch, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
 
     let mock = mock_twitch_token_endpoint(&server, 61, "token1").await;
 
-    let state = new_twitch_context()
-        .await
-        .expect("expected Twitch OAuth context");
+    let state = test_oauth_context(OAuthProvider::Twitch, &server.base_url());
 
     let _ = state.get_access_token(&db).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     let _ = state.get_access_token(&db).await.unwrap();
 
     assert_eq!(mock.calls_async().await, 2, "should refresh after expiry");
-
-    clear_oauth_env(OAuthProvider::Twitch);
 }
 
 #[actix_web::test]
 #[serial]
 async fn youtube_fetch_metadata_returns_published_at() {
-    clear_oauth_env(OAuthProvider::Google);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     seed_oauth_token(&db, OAuthProvider::Google, Some("refresh_a"));
     mock_google_token_endpoint(&server, 3600, "test_access").await;
@@ -636,9 +560,7 @@ async fn youtube_fetch_metadata_returns_published_at() {
     let yt_mock =
         mock_youtube_videos_endpoint(&server, "xvFZjo5PgG0", "2009-10-25T06:57:33Z").await;
 
-    let google_auth = new_google_context()
-        .await
-        .expect("Failed to create Google OAuth context");
+    let google_auth = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let context = ProviderContext {
         http: reqwest::Client::new(),
@@ -666,8 +588,6 @@ async fn youtube_fetch_metadata_returns_published_at() {
 
     let expected: DateTime<Utc> = "2009-10-25T06:57:33Z".parse().unwrap();
     assert_eq!(meta.published_at, Some(expected));
-
-    clear_oauth_env(OAuthProvider::Google);
 }
 
 #[actix_web::test]
@@ -687,10 +607,7 @@ async fn medal_fetch_metadata_returns_published_at_from_created_ms() {
         twitch_auth: None,
     };
 
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("MEDAL_API_BASE_URL", server.base_url()) };
-
-    let provider = MedalProvider;
+    let provider = MedalProvider::new(server.base_url());
 
     let matched = provider
         .parse_url(&Url::parse("https://medal.tv/clips/jyEnIYev353GxMXDV").unwrap())
@@ -707,28 +624,20 @@ async fn medal_fetch_metadata_returns_published_at_from_created_ms() {
 
     let expected: DateTime<Utc> = "2009-10-25T06:57:33Z".parse().unwrap();
     assert_eq!(meta.published_at, Some(expected));
-
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var("MEDAL_API_BASE_URL") };
 }
 
 #[actix_web::test]
 #[serial]
 async fn twitch_fetch_metadata_returns_published_at() {
-    clear_oauth_env(OAuthProvider::Twitch);
-
     let server = MockServer::start_async().await;
 
-    set_oauth_env(OAuthProvider::Twitch, &server.base_url());
     let (_, db, _, _) = init_test_app().await;
     let token_mock = mock_twitch_token_endpoint(&server, 3600, "test_access").await;
 
     let twitch_mock =
         mock_twitch_videos_endpoint(&server, "987654321", "2009-10-25T06:57:33Z").await;
 
-    let twitch_auth = new_twitch_context()
-        .await
-        .expect("Failed to create Twitch OAuth context");
+    let twitch_auth = test_oauth_context(OAuthProvider::Twitch, &server.base_url());
 
     let context = ProviderContext {
         http: reqwest::Client::new(),
@@ -765,6 +674,4 @@ async fn twitch_fetch_metadata_returns_published_at() {
 
     let expected: DateTime<Utc> = "2009-10-25T06:57:33Z".parse().unwrap();
     assert_eq!(meta.published_at, Some(expected));
-
-    clear_oauth_env(OAuthProvider::Twitch);
 }

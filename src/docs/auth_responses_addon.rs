@@ -28,8 +28,8 @@ impl Modify for AuthResponsesAddon {
                             .and_then(Value::as_array)
                             .is_some_and(|scopes| !scopes.is_empty())
                     });
-                if authenticated {
-                    if let Some(content) = add_error_response(
+                if authenticated
+                    && let Some(content) = add_error_response(
                         operation,
                         "401",
                         "Missing required authentication, or invalid, expired or invalidated token",
@@ -43,7 +43,6 @@ impl Modify for AuthResponsesAddon {
                             add_error_example(content, name, message);
                         }
                     }
-                }
                 if permission_required {
                     let permissions = security
                         .iter()

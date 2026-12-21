@@ -1,5 +1,6 @@
 #[cfg(test)]
 use {
+    crate::app_data::auth::AuthAppState,
     crate::app_data::db::DbAppState,
     crate::auth::oauth::OAuthProvider,
     crate::auth::token::{UserClaims, create_token},
@@ -9,10 +10,21 @@ use {
     },
     chrono::{DateTime, Duration, Utc},
     diesel::prelude::*,
-    jsonwebtoken::EncodingKey,
+    jsonwebtoken::{DecodingKey, EncodingKey},
     std::sync::Arc,
     uuid::Uuid,
 };
+
+pub(crate) fn init_test_auth_state() -> Arc<AuthAppState> {
+    const TEST_JWT_SECRET: &[u8] = b"test jwt signing key";
+
+    Arc::new(AuthAppState {
+        jwt_encoding_key: EncodingKey::from_secret(TEST_JWT_SECRET),
+        jwt_decoding_key: DecodingKey::from_secret(TEST_JWT_SECRET),
+        oauth_callback_allowed_domains: Ok("example.com".to_owned()),
+        oauth_callback_allow_localhost: true,
+    })
+}
 
 pub fn create_test_auth_token(
     user_id: Uuid,

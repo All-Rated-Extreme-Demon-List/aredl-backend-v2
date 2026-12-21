@@ -1,8 +1,8 @@
 mod model;
-pub mod pemonlist;
+mod pemonlist;
+pub(crate) mod providers;
 mod routes;
 #[cfg(test)]
 mod tests;
 
-pub use model::*;
 pub use routes::{ApiDoc, init_routes};

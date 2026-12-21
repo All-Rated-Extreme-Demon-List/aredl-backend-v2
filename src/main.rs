@@ -33,6 +33,7 @@ use crate::app_data::{auth as auth_data, db};
 use crate::cache_control::CacheController;
 use crate::docs::ApiDoc;
 use crate::error_handler::{ConfigError, StartupError, configure_extractor_errors};
+use crate::list::submissions::records_providers;
 use crate::scheduled::{
     data_cleaner::start_data_cleaner, refresh_discord_avatars::start_discord_avatars_refresher,
     refresh_level_data::start_level_data_refresher, refresh_matviews::start_matviews_refresher,
@@ -103,6 +104,7 @@ async fn main() -> Result<(), StartupError> {
     let auth_app_state = auth_data::init_app_state()?;
 
     let providers_app_state = providers::init_app_state(db_app_state.clone()).await;
+    let records_providers_app_state = records_providers::init_app_state();
 
     let avatar_refresher = Arc::new(AvatarRefresher::new(&providers_app_state)?);
 
@@ -158,6 +160,7 @@ async fn main() -> Result<(), StartupError> {
                     .app_data(web::Data::new(auth_app_state.clone()))
                     .app_data(web::Data::new(db_app_state.clone()))
                     .app_data(web::Data::new(providers_app_state.clone()))
+                    .app_data(web::Data::new(records_providers_app_state.clone()))
                     .app_data(web::Data::new(avatar_refresher.clone()))
                     .app_data(web::Data::new(notify_tx.clone()))
                     .wrap(CacheController::default_no_store())
@@ -183,13 +186,12 @@ async fn main() -> Result<(), StartupError> {
             )
     });
 
-    server = match listenfd.take_tcp_listener(0)? {
-        Some(listener) => server.listen(listener)?,
-        _ => {
-            let host = get_secret("HOST")?;
-            let port = get_secret("PORT")?;
-            server.bind(format!("{host}:{port}"))?
-        }
+    server = if let Some(listener) = listenfd.take_tcp_listener(0)? {
+        server.listen(listener)?
+    } else {
+        let host = get_secret("HOST")?;
+        let port = get_secret("PORT")?;
+        server.bind(format!("{host}:{port}"))?
     };
 
     server.run().await?;
@@ -202,10 +204,10 @@ pub struct AppRootSpanBuilder;
 impl RootSpanBuilder for AppRootSpanBuilder {
     fn on_request_start(request: &ServiceRequest) -> Span {
         let query = request.query_string();
-        let span = {
+
+        {
             root_span!(request, user_id = tracing::field::Empty, query = %query, body = tracing::field::Empty)
-        };
-        span
+        }
     }
 
     fn on_request_end<B: MessageBody>(span: Span, outcome: &Result<ServiceResponse<B>, Error>) {

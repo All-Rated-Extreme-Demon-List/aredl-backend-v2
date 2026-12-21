@@ -31,12 +31,12 @@ use {
         },
         providers::{
             ProvidersAppState,
-            context::{ProviderContext, google::new_google_context},
+            context::ProviderContext,
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
             test_utils::{
-                clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
-                seed_oauth_token, set_oauth_env,
+                mock_google_token_endpoint, mock_youtube_videos_endpoint, seed_oauth_token,
+                test_oauth_context,
             },
         },
         shifts::{
@@ -2116,18 +2116,13 @@ async fn reviewer_submission_can_set_reviewer_fields_for_other_users() {
 #[actix_web::test]
 #[serial]
 async fn accept_submission_triggers_record_timestamp_fetch_from_youtube() {
-    clear_oauth_env(OAuthProvider::Google);
-
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     mock_google_token_endpoint(&server, 3600, "test_access").await;
 
     let yt_mock =
         mock_youtube_videos_endpoint(&server, "xvFZjo5PgG0", "2009-10-25T06:57:33Z").await;
 
-    let google_auth = new_google_context()
-        .await
-        .expect("Failed to create Google OAuth context");
+    let google_auth = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let providers_app_state = Arc::new(ProvidersAppState::new(
         ProviderRegistry::new(vec![Arc::new(YouTubeProvider) as Arc<dyn Provider>]),
@@ -2223,8 +2218,6 @@ async fn accept_submission_triggers_record_timestamp_fetch_from_youtube() {
     );
 
     assert_eq!(yt_mock.calls_async().await, 1);
-
-    clear_oauth_env(OAuthProvider::Google);
 }
 
 #[actix_web::test]
