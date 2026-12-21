@@ -291,16 +291,18 @@ impl Bounty {
         new_bounty: BountyPost,
     ) -> Result<Self, ApiError> {
         if let Some(end_date) = new_bounty.end_date
-            && end_date <= new_bounty.start_date {
-                return Err(ApiError::BadRequest("End date must be after start date."));
-            }
+            && end_date <= new_bounty.start_date
+        {
+            return Err(ApiError::BadRequest("End date must be after start date."));
+        }
 
         if let Some(target) = new_bounty.target_submissions
-            && target <= 0 {
-                return Err(ApiError::BadRequest(
-                    "Target submissions must be a positive integer.",
-                ));
-            }
+            && target <= 0
+        {
+            return Err(ApiError::BadRequest(
+                "Target submissions must be a positive integer.",
+            ));
+        }
 
         let bounty = diesel::insert_into(bounties::table)
             .values((bounties::list_id.eq(list), new_bounty))
@@ -326,16 +328,18 @@ impl Bounty {
         };
 
         if let Some(end_date) = end_date
-            && end_date <= start_date {
-                return Err(ApiError::BadRequest("End date must be after start date."));
-            }
+            && end_date <= start_date
+        {
+            return Err(ApiError::BadRequest("End date must be after start date."));
+        }
 
         if let Some(Some(target)) = patch.target_submissions
-            && target <= 0 {
-                return Err(ApiError::BadRequest(
-                    "Target submissions must be a positive integer.",
-                ));
-            }
+            && target <= 0
+        {
+            return Err(ApiError::BadRequest(
+                "Target submissions must be a positive integer.",
+            ));
+        }
 
         let bounty = diesel::update(bounties::table)
             .set(patch)
@@ -408,9 +412,10 @@ impl Record {
                 let current_completions = bounty.count_completions(conn, list)?;
 
                 if let Some(target) = bounty.target_submissions
-                    && current_completions >= i64::from(target) {
-                        return Ok(());
-                    }
+                    && current_completions >= i64::from(target)
+                {
+                    return Ok(());
+                }
 
                 diesel::insert_into(bounty_completed::table)
                     .values((
@@ -428,17 +433,18 @@ impl Record {
                     .execute(conn)?;
 
                 if let Some(target) = bounty.target_submissions
-                    && bounty.count_completions(conn, list)? >= i64::from(target) {
-                        let closed = diesel::update(
-                            bounties::table
-                                .filter(bounties::list_id.eq(list))
-                                .filter(bounties::id.eq(bounty.id)),
-                        )
-                        .set(bounties::end_date.eq(Utc::now()))
-                        .returning(Bounty::as_select())
-                        .get_result::<Bounty>(conn)?;
-                        AuditLogEntry::log_update(conn, None, &bounty, &closed)?;
-                    }
+                    && bounty.count_completions(conn, list)? >= i64::from(target)
+                {
+                    let closed = diesel::update(
+                        bounties::table
+                            .filter(bounties::list_id.eq(list))
+                            .filter(bounties::id.eq(bounty.id)),
+                    )
+                    .set(bounties::end_date.eq(Utc::now()))
+                    .returning(Bounty::as_select())
+                    .get_result::<Bounty>(conn)?;
+                    AuditLogEntry::log_update(conn, None, &bounty, &closed)?;
+                }
 
                 Ok(())
             })?;

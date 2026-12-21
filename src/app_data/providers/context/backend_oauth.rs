@@ -270,9 +270,10 @@ impl OAuthProviderContext {
             let mutex = backend_token_state.token.lock().await;
 
             if let Some(cached_token) = &*mutex
-                && let Some(access_token) = Self::valid_cached_access_token(cached_token) {
-                    return Ok(access_token);
-                }
+                && let Some(access_token) = Self::valid_cached_access_token(cached_token)
+            {
+                return Ok(access_token);
+            }
         }
 
         let token = match backend_token_state.grant_type {
@@ -316,7 +317,6 @@ pub fn oauth_token_aad(provider: OAuthProvider, field: &str) -> Vec<u8> {
 }
 
 fn token_cipher() -> Result<&'static XChaCha20Poly1305, ApiError> {
-
     let cipher_result = TOKEN_CIPHER.get_or_init(|| {
         let secret = get_secret("OAUTH_TOKEN_ENCRYPTION_KEY");
         #[cfg(test)]

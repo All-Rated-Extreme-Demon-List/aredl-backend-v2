@@ -106,11 +106,12 @@ impl User {
         }
 
         if let Some(Some(code)) = &user.featured_badge_code
-            && !UserBadge::has_code(conn, id, code)? {
-                return Err(ApiError::BadRequest(
-                    "You have not unlocked the selected badge.",
-                ));
-            }
+            && !UserBadge::has_code(conn, id, code)?
+        {
+            return Err(ApiError::BadRequest(
+                "You have not unlocked the selected badge.",
+            ));
+        }
 
         let result = diesel::update(
             users::table

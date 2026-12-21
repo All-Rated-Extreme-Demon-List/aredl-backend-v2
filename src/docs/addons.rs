@@ -132,13 +132,13 @@ impl Modify for ExtractorResponsesAddon {
                 if has_query
                     && let Some(content) =
                         add_error_response(operation, "400", "Invalid query parameters")
-                    {
-                        add_error_example(
-                            content,
-                            "invalid_query",
-                            "Query deserialize error: invalid digit found in string",
-                        );
-                    }
+                {
+                    add_error_example(
+                        content,
+                        "invalid_query",
+                        "Query deserialize error: invalid digit found in string",
+                    );
+                }
                 if operation.request_body.as_ref().is_some_and(|body| {
                     matches!(body, RefOr::T(body)
                         if body.required == Some(Required::True)

@@ -61,7 +61,7 @@ async fn sync(
             .ok_or(ApiError::BadRequest(
                 "This provider is not supported to sync records for this list",
             ))?;
-            
+
     let (user, records_to_import) = web::block(move || {
         let records_to_import = records_provider.fetch_records(&user)?;
         Ok::<_, ApiError>((user, records_to_import))

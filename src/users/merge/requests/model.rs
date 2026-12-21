@@ -198,11 +198,12 @@ impl MergeRequest {
             .optional()?;
 
         if let Some(existing) = existing_request
-            && !existing.is_rejected {
-                return Err(ApiError::Conflict(
-                    "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
-                ));
-            }
+            && !existing.is_rejected
+        {
+            return Err(ApiError::Conflict(
+                "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
+            ));
+        }
 
         let changes = (
             request,

@@ -33,16 +33,17 @@ impl Modify for AuthResponsesAddon {
                         operation,
                         "401",
                         "Missing required authentication, or invalid, expired or invalidated token",
-                    ) {
-                        for (name, message) in [
-                            ("invalid_token", "Invalid token"),
-                            ("expired_token", "Expired token"),
-                            ("invalid_token_type", "Invalid token type"),
-                            ("invalidated_token", "Token has been invalidated"),
-                        ] {
-                            add_error_example(content, name, message);
-                        }
+                    )
+                {
+                    for (name, message) in [
+                        ("invalid_token", "Invalid token"),
+                        ("expired_token", "Expired token"),
+                        ("invalid_token_type", "Invalid token type"),
+                        ("invalidated_token", "Token has been invalidated"),
+                    ] {
+                        add_error_example(content, name, message);
                     }
+                }
                 if permission_required {
                     let permissions = security
                         .iter()

@@ -381,12 +381,13 @@ impl UserBadgeProgress {
             .first::<(serde_json::Value, DateTime<Utc>)>(conn)
             .optional()?;
         if let Some((previous, updated_at)) = cached
-            && previous == value {
-                return Ok(Self {
-                    statistics,
-                    updated_at,
-                });
-            }
+            && previous == value
+        {
+            return Ok(Self {
+                statistics,
+                updated_at,
+            });
+        }
 
         let updated_at = Utc::now();
         diesel::insert_into(user_badge_progress::table)
