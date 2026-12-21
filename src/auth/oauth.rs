@@ -282,7 +282,7 @@ pub async fn exchange_oauth_code(
         request = request.set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier));
     }
 
-    let http_client = reqwest::Client::new();
+    let http_client = oauth2::reqwest::Client::new();
     let token_response = request
         .request_async(&http_client)
         .await
