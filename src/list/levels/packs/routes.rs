@@ -3,8 +3,8 @@ use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::list::levels::id_resolver::resolve_level_id;
 use crate::list::packs::PackWithTierResolved;
-use crate::list::{levels::routes::LevelPath, List};
-use actix_web::{get, web, HttpResponse};
+use crate::list::{List, levels::routes::LevelPath};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

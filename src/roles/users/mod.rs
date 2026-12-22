@@ -4,4 +4,4 @@ mod routes;
 #[cfg(test)]
 mod tests;
 
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

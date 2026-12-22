@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{
     app_data::db::DbConnection,
-    auth::{oauth::OAuthProvider, Authenticated, Permission},
+    auth::{Authenticated, Permission, oauth::OAuthProvider},
     error_handler::ApiError,
     schema::oauth_connected_accounts,
 };

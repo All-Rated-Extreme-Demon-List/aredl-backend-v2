@@ -1,7 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
             levels::test_utils::{create_test_level, create_test_level_with_record},
             records::test_utils::{
@@ -45,11 +45,13 @@ async fn fetch_merged_user_by_previous_uuid() {
         assert_eq!(body["id"], primary_user.to_string());
         assert_eq!(body["username"], primary_username);
         if let Some(record) = record {
-            assert!(body["records"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|entry| entry["id"] == record.to_string()));
+            assert!(
+                body["records"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["id"] == record.to_string())
+            );
         }
 
         let req = test::TestRequest::get()
@@ -121,11 +123,13 @@ async fn list_merge_logs() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success(), "status is {}", resp.status());
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|l| l["id"] == log_id.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["id"] == log_id.to_string())
+    );
 }
 
 #[actix_web::test]

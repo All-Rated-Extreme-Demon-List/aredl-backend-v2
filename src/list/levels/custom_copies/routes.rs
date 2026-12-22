@@ -1,9 +1,11 @@
 use crate::{
+    CacheController,
     app_data::db::DbAppState,
     audit::AuditLogEntry,
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
     list::{
+        List,
         levels::{
             custom_copies::{
                 LevelCustomCopy, LevelCustomCopyBody, LevelCustomCopyQueryOptions,
@@ -13,11 +15,9 @@ use crate::{
             id_resolver::resolve_level_id,
             routes::LevelPath,
         },
-        List,
     },
-    CacheController,
 };
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 use uuid::Uuid;

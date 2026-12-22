@@ -5,10 +5,10 @@ use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::users::{
-    avatar, badges, bans, me, merge, names, AccountStatus, PlaceholderOptions, User,
-    UserListQueryOptions, UserPage, UserResolved, UserUpdate,
+    AccountStatus, PlaceholderOptions, User, UserListQueryOptions, UserPage, UserResolved,
+    UserUpdate, avatar, badges, bans, me, merge, names,
 };
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;

@@ -3,12 +3,12 @@ use crate::{
     audit::{AuditEntityType, Auditable},
     auth::Authenticated,
     error_handler::ApiError,
-    list::{levels::id_resolver::level_filter, List},
+    list::{List, levels::id_resolver::level_filter},
     schema::{level_custom_copies, levels, users},
     users::BaseUser,
 };
 use chrono::{DateTime, Utc};
-use diesel::{pg::Pg, Selectable};
+use diesel::{Selectable, pg::Pg};
 use diesel_derive_enum::DbEnum;
 use serde::{Deserialize, Serialize};
 use serde_with::rust::double_option;

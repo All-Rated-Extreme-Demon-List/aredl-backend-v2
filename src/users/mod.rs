@@ -17,4 +17,4 @@ mod tests;
 pub use account_status::AccountStatus;
 pub use id_resolver::{user_filter, user_ilike_filter};
 pub use model::*;
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

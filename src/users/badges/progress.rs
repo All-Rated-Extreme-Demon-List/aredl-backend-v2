@@ -1,11 +1,11 @@
 use super::{
-    badges_list::{AvailableBadges, BadgeRule, PackTier, TagBadgeMode, NLW_TIERS},
+    badges_list::{AvailableBadges, BadgeRule, NLW_TIERS, PackTier, TagBadgeMode},
     statistics::UserStatistics,
 };
 use crate::{
     app_data::db::DbConnection,
     error_handler::ApiError,
-    list::{bounty::BountyType, List},
+    list::{List, bounty::BountyType},
     schema::user_badge_progress,
 };
 use chrono::{DateTime, Utc};
@@ -380,13 +380,13 @@ impl UserBadgeProgress {
             ))
             .first::<(serde_json::Value, DateTime<Utc>)>(conn)
             .optional()?;
-        if let Some((previous, updated_at)) = cached {
-            if previous == value {
-                return Ok(Self {
-                    statistics,
-                    updated_at,
-                });
-            }
+        if let Some((previous, updated_at)) = cached
+            && previous == value
+        {
+            return Ok(Self {
+                statistics,
+                updated_at,
+            });
         }
 
         let updated_at = Utc::now();

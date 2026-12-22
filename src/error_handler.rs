@@ -255,6 +255,12 @@ impl From<ParseError> for ApiError {
 
 impl From<ConfigError> for ApiError {
     fn from(error: ConfigError) -> Self {
+        Self::from(&error)
+    }
+}
+
+impl From<&ConfigError> for ApiError {
+    fn from(error: &ConfigError) -> Self {
         ApiError::InternalServerError(format!("Configuration error: {error}"))
     }
 }

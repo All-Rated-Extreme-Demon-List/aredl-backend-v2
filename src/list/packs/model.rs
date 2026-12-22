@@ -1,8 +1,8 @@
 use crate::app_data::db::DbConnection;
 use crate::audit::{AuditEntityType, Auditable};
 use crate::error_handler::ApiError;
-use crate::list::packtiers::BasePackTier;
 use crate::list::List;
+use crate::list::packtiers::BasePackTier;
 use crate::schema::users;
 use crate::schema::{completed_packs, packs};
 use crate::users::ExtendedBaseUser;

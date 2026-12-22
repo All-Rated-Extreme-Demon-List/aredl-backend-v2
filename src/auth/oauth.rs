@@ -1,7 +1,8 @@
+use crate::app_data::auth::AuthAppState;
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
+use crate::get_optional_secret;
 use crate::schema::{oauth_requests, oauth_tokens};
-use crate::{get_optional_secret, get_secret};
 use chrono::{DateTime, Utc};
 use diesel_derive_enum::DbEnum;
 use oauth2::basic::BasicClient;
@@ -157,7 +158,7 @@ impl OAuthProviderState {
 }
 
 impl OAuthOptions {
-    pub fn validate(&self) -> Result<(), ApiError> {
+    pub fn validate(&self, auth: &AuthAppState) -> Result<(), ApiError> {
         if let Some(callback) = &self.callback {
             let Ok(url) = Url::parse(callback) else {
                 return Err(ApiError::BadRequest("Invalid callback URL"));
@@ -171,14 +172,13 @@ impl OAuthOptions {
                 return Err(ApiError::BadRequest("Invalid callback URL"));
             };
 
-            let allow_localhost = get_optional_secret("AUTH_CALLBACK_ALLOW_LOCALHOST")
-                .is_none_or(|value| value != "0" && !value.eq_ignore_ascii_case("false"));
-
-            if allow_localhost && matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1") {
+            if auth.oauth_callback_allow_localhost
+                && matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1")
+            {
                 return Ok(());
             }
 
-            let allowed_domains = get_secret("AUTH_CALLBACK_ALLOWED_DOMAINS")?;
+            let allowed_domains = auth.oauth_callback_allowed_domains.as_deref()?;
             if allowed_domains
                 .split(',')
                 .map(str::trim)
@@ -282,7 +282,7 @@ pub async fn exchange_oauth_code(
         request = request.set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier));
     }
 
-    let http_client = reqwest::Client::new();
+    let http_client = oauth2::reqwest::Client::new();
     let token_response = request
         .request_async(&http_client)
         .await

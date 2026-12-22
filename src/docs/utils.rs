@@ -1,10 +1,10 @@
 use crate::error_handler::ErrorResponse;
 use serde_json::json;
-use utoipa::openapi::{
-    example::ExampleBuilder, path::Operation, Content, ContentBuilder, PathItem, RefOr,
-    ResponseBuilder,
-};
 use utoipa::PartialSchema as _;
+use utoipa::openapi::{
+    Content, ContentBuilder, PathItem, RefOr, ResponseBuilder, example::ExampleBuilder,
+    path::Operation,
+};
 
 pub(super) fn operations(item: &mut PathItem) -> impl Iterator<Item = (&str, &mut Operation)> {
     [

@@ -7,7 +7,7 @@ use crate::users::badges::{BadgeProgressStatistics, UserBadgeProgress};
 use chrono::{DateTime, Utc};
 use diesel::pg::Pg;
 use diesel::upsert::excluded;
-use diesel::{delete, insert_into, Selectable};
+use diesel::{Selectable, delete, insert_into};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;

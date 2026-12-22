@@ -1,9 +1,10 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         clans::test_utils::{create_test_clan, create_test_clan_member},
         list::{
+            List,
             levels::custom_copies::test_utils::create_test_custom_copy,
             levels::test_utils::{
                 add_test_level_creators, add_test_level_to_pack, clear_test_position_history,
@@ -13,14 +14,13 @@ use {
             },
             levels::updates::test_utils::create_test_update,
             packs::test_utils::create_test_pack,
-            List,
         },
         test_utils::*,
         users::test_utils::create_test_user,
     },
     actix_web::test::{self, read_body_json},
     serde_json::json,
-    tokio::time::{sleep, Duration},
+    tokio::time::{Duration, sleep},
 };
 
 #[actix_web::test]
@@ -132,9 +132,11 @@ async fn list_levels_with_completion_status_when_authenticated() {
 
     let body: serde_json::Value = read_body_json(resp).await;
     let levels = body.as_array().expect("Response should be an array");
-    assert!(levels
-        .iter()
-        .all(|level| level.get("completed_by_clan").is_none()));
+    assert!(
+        levels
+            .iter()
+            .all(|level| level.get("completed_by_clan").is_none())
+    );
 
     let completed_level = levels
         .iter()
@@ -357,16 +359,20 @@ async fn find_level_with_resolved_data() {
         let body: serde_json::Value = read_body_json(resp).await;
         assert_eq!(body["id"], json!(level_id));
         assert_eq!(body["creators"].as_array().unwrap().len(), 2);
-        assert!(body["creators"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|creator| creator["id"] == json!(creator_id)));
-        assert!(body["creators"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|creator| creator["id"] == json!(second_creator_id)));
+        assert!(
+            body["creators"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|creator| creator["id"] == json!(creator_id))
+        );
+        assert!(
+            body["creators"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|creator| creator["id"] == json!(second_creator_id))
+        );
         assert_eq!(body["updates"].as_array().unwrap().len(), 1);
         assert_eq!(body["updates"][0]["id"], json!(update_id));
         assert_eq!(body["packs"].as_array().unwrap().len(), 1);
@@ -458,11 +464,12 @@ async fn add_and_remove_creators() {
     assert!(resp.status().is_success(), "status is {}", resp.status());
     let body: serde_json::Value = read_body_json(resp).await;
     assert!(body.is_array(), "Response is not an array");
-    assert!(body
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|u| u.as_str().unwrap() == user_id.to_string()));
+    assert!(
+        body.as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u.as_str().unwrap() == user_id.to_string())
+    );
     // Remove creator
     let req = test::TestRequest::delete()
         .uri(&format!("/classic/levels/{level_id}/creators"))

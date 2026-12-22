@@ -1,5 +1,5 @@
 use actix_web::web;
-use actix_web::{get, HttpResponse};
+use actix_web::{HttpResponse, get};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

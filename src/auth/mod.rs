@@ -14,7 +14,7 @@ pub mod test_utils;
 mod tests;
 mod token;
 
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};
 
 pub use authenticated::Authenticated;
 pub use middleware::UserAuth;

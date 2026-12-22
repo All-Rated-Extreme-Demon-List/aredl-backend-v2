@@ -1,8 +1,8 @@
 use crate::app_data::db::DbConnection;
 use crate::audit::{AuditEntityType, Auditable};
 use crate::error_handler::ApiError;
-use crate::list::levels::ExtendedBaseLevel;
 use crate::list::List;
+use crate::list::levels::ExtendedBaseLevel;
 use crate::schema::{levels, pack_levels, pack_tiers, packs_points, records};
 use diesel::pg::Pg;
 use serde::{Deserialize, Serialize};

@@ -1,4 +1,4 @@
-FROM rust:1.93 AS build
+FROM rust:1.100 AS build
 
 ARG BUILD_PROFILE=debug
 ARG TARGETARCH

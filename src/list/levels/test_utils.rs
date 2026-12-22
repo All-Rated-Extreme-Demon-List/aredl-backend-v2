@@ -1,8 +1,8 @@
 #[cfg(test)]
 use {
     crate::app_data::db::DbAppState,
-    crate::list::levels::{Level, LevelStatus},
     crate::list::List,
+    crate::list::levels::{Level, LevelStatus},
     crate::schema::{
         levels, levels_created, pack_levels, position_history, position_history_full_view,
     },

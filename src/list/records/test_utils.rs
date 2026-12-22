@@ -3,8 +3,8 @@ use {
     crate::{
         app_data::db::DbAppState,
         list::{
-            levels::test_utils::create_test_level_with_record_for_list, records::Record,
-            submissions::SubmissionStatus, List,
+            List, levels::test_utils::create_test_level_with_record_for_list, records::Record,
+            submissions::SubmissionStatus,
         },
         schema::{records, submissions},
     },

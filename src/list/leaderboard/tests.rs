@@ -152,22 +152,26 @@ async fn leaderboard_filters() {
         .to_request();
     let resp = test::call_service(&app, req).await;
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|e| e["user"]["id"] == u1.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["user"]["id"] == u1.to_string())
+    );
 
     let req = test::TestRequest::get()
         .uri(&format!("/classic/leaderboard/?clan_filter={clan_id}"))
         .to_request();
     let resp = test::call_service(&app, req).await;
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|e| e["user"]["id"] == u1.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["user"]["id"] == u1.to_string())
+    );
 
     let req = test::TestRequest::get()
         .uri("/classic/leaderboard/?order=ExtremeCount")

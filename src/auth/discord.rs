@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use actix_http::header;
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use chrono::{DateTime, Duration, Utc};
 
 use serde::{Deserialize, Serialize};
@@ -9,11 +9,11 @@ use utoipa::{OpenApi, ToSchema};
 
 use crate::app_data::auth::AuthAppState;
 use crate::app_data::db::DbAppState;
+use crate::auth::OAuthOptions;
 use crate::auth::oauth::OAuthProvider;
-use crate::auth::oauth::{exchange_oauth_code, OAuthCallbackQuery, OAuthRequestData};
+use crate::auth::oauth::{OAuthCallbackQuery, OAuthRequestData, exchange_oauth_code};
 use crate::auth::permission;
 use crate::auth::token::{self, UserClaims};
-use crate::auth::OAuthOptions;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::providers::ProvidersAppState;
 use crate::roles::Role;
@@ -90,11 +90,12 @@ struct AuthResponse {
 #[get("")]
 async fn discord_auth(
     db: web::Data<Arc<DbAppState>>,
+    auth: web::Data<Arc<AuthAppState>>,
     providers: web::Data<Arc<ProvidersAppState>>,
     options: web::Query<OAuthOptions>,
 ) -> Result<HttpResponse, ApiError> {
     if options.callback.is_some() {
-        options.validate()?;
+        options.validate(&auth)?;
     }
 
     let discord_provider = providers

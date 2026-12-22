@@ -1,31 +1,41 @@
 use crate::app_data::{
-    auth::{init_app_state as auth_init_app_state, AuthAppState},
-    db::DbAppState,
-    providers::init_app_state as providers_init_app_state,
+    auth::AuthAppState, db::DbAppState, providers::init_app_state as providers_init_app_state,
 };
+use crate::auth::oauth::OAuthProvider;
+use crate::auth::test_utils::init_test_auth_state;
 use crate::error_handler::configure_extractor_errors;
+use crate::list::submissions::records_providers::{self, RecordsProviders};
+use crate::providers::test_utils::test_oauth_providers;
 use crate::users::avatar::AvatarRefresher;
 use actix_http::{Request, StatusCode};
+use actix_service::boxed::{BoxService, service as box_service};
 #[cfg(test)]
 use {crate::providers::ProvidersAppState, tokio::sync::broadcast::Sender};
 
+use actix_web::{App, test, web::Data};
 use actix_web::{
+    Error,
     body::BoxBody,
     dev::{Service, ServiceRequest, ServiceResponse, Transform},
-    Error,
 };
-use actix_web::{test, web::Data, App};
 
 use actix_web::middleware::NormalizePath;
-use futures_util::future::{ready, LocalBoxFuture, Ready};
-use serde_json::{from_slice, Value};
+use futures_util::future::{LocalBoxFuture, Ready, ready};
+use serde_json::{Value, from_slice};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing_actix_web::TracingLogger;
 
 use crate::{
-    app_data::db::init_test_db_state, notifications::WebsocketNotification, AppRootSpanBuilder,
+    AppRootSpanBuilder, app_data::db::init_test_db_state, notifications::WebsocketNotification,
 };
+
+pub(crate) fn read_dotenv_value(var_name: &str) -> Option<String> {
+    dotenvy::dotenv_iter()
+        .ok()?
+        .map_while(Result::ok)
+        .find_map(|(name, value)| (name == var_name).then_some(value))
+}
 
 pub struct BoxResponse;
 impl<S, B> Transform<S, ServiceRequest> for BoxResponse
@@ -73,82 +83,74 @@ where
     }
 }
 
-#[cfg(test)]
-pub async fn init_test_app() -> (
-    impl Service<Request, Response = ServiceResponse<BoxBody>, Error = Error>,
+pub(crate) type TestApp = (
+    BoxService<Request, ServiceResponse<BoxBody>, Error>,
     Arc<DbAppState>,
     Arc<AuthAppState>,
     Sender<WebsocketNotification>,
-) {
-    drop(dotenvy::dotenv());
+);
 
-    let auth_app_state = auth_init_app_state().expect("Failed to initialize auth test state");
-
-    let (notify_tx, _notify_rx) = broadcast::channel::<WebsocketNotification>(100);
-
-    let db_app_state = init_test_db_state();
-
-    let providers_app_state = providers_init_app_state(db_app_state.clone()).await;
-    let avatar_refresher = AvatarRefresher::new(&providers_app_state)
-        .ok()
-        .map(Arc::new);
-
-    let app = test::init_service(
-        App::new()
-            .configure(configure_extractor_errors)
-            .app_data(Data::new(db_app_state.clone()))
-            .app_data(Data::new(auth_app_state.clone()))
-            .app_data(Data::new(notify_tx.clone()))
-            .app_data(Data::new(providers_app_state.clone()))
-            .configure(move |config| {
-                if let Some(avatar_refresher) = avatar_refresher {
-                    config.app_data(Data::new(avatar_refresher));
-                }
-            })
-            .wrap(NormalizePath::trim())
-            .wrap(TracingLogger::<AppRootSpanBuilder>::new())
-            .wrap(BoxResponse)
-            .configure(crate::users::init_routes)
-            .configure(crate::auth::init_routes)
-            .configure(crate::roles::init_routes)
-            .configure(crate::clans::init_routes)
-            .configure(crate::notifications::init_routes)
-            .configure(crate::shifts::init_routes)
-            .configure(crate::health::init_routes)
-            .configure(crate::scheduled::init_routes)
-            .configure(crate::list::init_routes),
-    )
-    .await;
-
-    (app, db_app_state, auth_app_state, notify_tx)
+#[derive(Default)]
+pub(crate) struct TestAppOptions {
+    pub providers: Option<Arc<ProvidersAppState>>,
+    pub avatar_bot_token: Option<&'static str>,
+    pub records_providers: Option<Arc<RecordsProviders>>,
 }
 
-#[cfg(test)]
-pub async fn init_test_app_with_providers(
-    providers_app_state: Arc<ProvidersAppState>,
-) -> (
-    impl Service<Request, Response = ServiceResponse<BoxBody>, Error = Error>,
-    Arc<DbAppState>,
-    Arc<AuthAppState>,
-    Sender<WebsocketNotification>,
-) {
-    drop(dotenvy::dotenv());
-
-    let auth_app_state = auth_init_app_state().expect("Failed to initialize auth test state");
-
-    let (notify_tx, _notify_rx) = broadcast::channel::<WebsocketNotification>(100);
-
-    let db_app_state = init_test_db_state();
-    let providers_app_state = match Arc::try_unwrap(providers_app_state) {
-        Ok(mut providers_app_state) => {
-            providers_app_state.context.db = Some(db_app_state.clone());
-            Arc::new(providers_app_state)
+impl TestAppOptions {
+    pub fn with_oauth(provider: OAuthProvider, server_base: &str) -> Self {
+        Self {
+            providers: Some(Arc::new(test_oauth_providers(provider, server_base))),
+            ..Self::default()
         }
-        Err(providers_app_state) => providers_app_state,
+    }
+}
+
+pub async fn init_test_app() -> TestApp {
+    init_test_app_with(TestAppOptions::default()).await
+}
+
+pub async fn init_test_app_with_providers(providers: Arc<ProvidersAppState>) -> TestApp {
+    init_test_app_with(TestAppOptions {
+        providers: Some(providers),
+        ..TestAppOptions::default()
+    })
+    .await
+}
+
+pub(crate) async fn init_test_app_with_oauth(
+    provider: OAuthProvider,
+    server_base: &str,
+) -> TestApp {
+    init_test_app_with(TestAppOptions::with_oauth(provider, server_base)).await
+}
+
+pub(crate) async fn init_test_app_with(options: TestAppOptions) -> TestApp {
+    let auth_app_state = init_test_auth_state();
+    let (notify_tx, _notify_rx) = broadcast::channel::<WebsocketNotification>(100);
+    let db_app_state = init_test_db_state();
+
+    let providers_app_state = match options.providers {
+        Some(mut providers) => {
+            if let Some(state) = Arc::get_mut(&mut providers) {
+                state.context.db = Some(db_app_state.clone());
+            }
+            providers
+        }
+        None => providers_init_app_state(db_app_state.clone()).await,
     };
-    let avatar_refresher = AvatarRefresher::new(&providers_app_state)
-        .ok()
-        .map(Arc::new);
+    let avatar_refresher = match options.avatar_bot_token {
+        Some(token) => Some(Arc::new(
+            AvatarRefresher::from_bot_token(&providers_app_state, token)
+                .expect("Failed to initialize the test avatar refresher"),
+        )),
+        None => AvatarRefresher::new(&providers_app_state)
+            .ok()
+            .map(Arc::new),
+    };
+    let records_providers_app_state = options
+        .records_providers
+        .unwrap_or_else(records_providers::init_app_state);
 
     let app = test::init_service(
         App::new()
@@ -156,7 +158,8 @@ pub async fn init_test_app_with_providers(
             .app_data(Data::new(db_app_state.clone()))
             .app_data(Data::new(auth_app_state.clone()))
             .app_data(Data::new(notify_tx.clone()))
-            .app_data(Data::new(providers_app_state.clone()))
+            .app_data(Data::new(providers_app_state))
+            .app_data(Data::new(records_providers_app_state))
             .configure(move |config| {
                 if let Some(avatar_refresher) = avatar_refresher {
                     config.app_data(Data::new(avatar_refresher));
@@ -177,7 +180,7 @@ pub async fn init_test_app_with_providers(
     )
     .await;
 
-    (app, db_app_state, auth_app_state, notify_tx)
+    (box_service(app), db_app_state, auth_app_state, notify_tx)
 }
 
 pub async fn check_error_response(
@@ -206,20 +209,19 @@ pub async fn check_error_response(
         ));
     }
 
-    if let Some(expected_message) = expected_message {
-        if actual_message != expected_message {
-            return Err(format!(
-                "Unexpected error message.\nexpected: {expected_message:?}\nactual: {actual_message:?}"
-            ));
-        }
+    if let Some(expected_message) = expected_message
+        && actual_message != expected_message
+    {
+        return Err(format!(
+            "Unexpected error message.\nexpected: {expected_message:?}\nactual: {actual_message:?}"
+        ));
     }
-
     Ok(())
 }
 
 #[macro_export]
 macro_rules! assert_error_response {
-    ($resp:expr, $expected_status:expr, $expected_message:expr $(,)?) => {{
+    ($resp:expr_2021, $expected_status:expr_2021, $expected_message:expr_2021 $(,)?) => {{
         match $crate::test_utils::check_error_response($resp, $expected_status, $expected_message)
             .await
         {

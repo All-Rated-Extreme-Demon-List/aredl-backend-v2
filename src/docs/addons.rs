@@ -2,14 +2,14 @@ use super::utils::{add_error_example, add_error_response, operations};
 use crate::get_optional_secret;
 use serde_json::json;
 use std::env::var;
+use utoipa::Modify;
 use utoipa::openapi::{
+    OpenApi, RefOr, Required, Server,
     extensions::Extensions,
     path::ParameterIn,
     schema::Components,
     security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
-    OpenApi, RefOr, Required, Server,
 };
-use utoipa::Modify;
 
 /// register available security schemes
 pub(super) struct SecurityAddon;
@@ -129,16 +129,15 @@ impl Modify for ExtractorResponsesAddon {
                 let has_query = parameters.clone().any(|parameter| {
                     matches!(parameter, RefOr::T(parameter) if matches!(parameter.parameter_in, ParameterIn::Query))
                 });
-                if has_query {
-                    if let Some(content) =
+                if has_query
+                    && let Some(content) =
                         add_error_response(operation, "400", "Invalid query parameters")
-                    {
-                        add_error_example(
-                            content,
-                            "invalid_query",
-                            "Query deserialize error: invalid digit found in string",
-                        );
-                    }
+                {
+                    add_error_example(
+                        content,
+                        "invalid_query",
+                        "Query deserialize error: invalid digit found in string",
+                    );
                 }
                 if operation.request_body.as_ref().is_some_and(|body| {
                     matches!(body, RefOr::T(body)

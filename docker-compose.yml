@@ -1,7 +1,7 @@
 services:
   db:
     container_name: postgres-db
-    image: postgres:14
+    image: postgres:19
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -10,15 +10,15 @@ services:
     ports:
       - "${API_DB_PORT}:5432"
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data_pg19:/var/lib/postgresql
     command:
-    - "postgres"
-    - "-c"
-    - "shared_preload_libraries=pg_stat_statements"
-    - "-c"
-    - "pg_stat_statements.track=top"
-    - "-c"
-    - "pg_stat_statements.max=5000"
+      - "postgres"
+      - "-c"
+      - "shared_preload_libraries=pg_stat_statements"
+      - "-c"
+      - "pg_stat_statements.track=top"
+      - "-c"
+      - "pg_stat_statements.max=5000"
 
   api:
     container_name: api
@@ -33,7 +33,7 @@ services:
       HOST: "0.0.0.0"
       PORT: ${API_PORT}
       DOCS_API_SERVER: ${DOCS_API_SERVER}
-      
+
       PEMONLIST_API_URL: https://pemonlist.com/api/player
 
       POSTGRES_USER: ${POSTGRES_USER}
@@ -62,12 +62,12 @@ services:
       PATREON_OAUTH_CLIENT_CONFIG: ${PATREON_OAUTH_CLIENT_CONFIG}
 
       OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY}
-      
+
       PATREON_CAMPAIGN_ID: ${PATREON_CAMPAIGN_ID}
 
     depends_on:
       - db
 
 volumes:
-  db_data:
+  db_data_pg19:
   test_db_data:

@@ -1,7 +1,7 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
-use crate::list::levels::BaseLevel;
 use crate::list::List;
+use crate::list::levels::BaseLevel;
 use crate::schema::{levels, pack_levels};
 use diesel::insert_into;
 use uuid::Uuid;

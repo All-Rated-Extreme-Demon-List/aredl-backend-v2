@@ -2,19 +2,19 @@ use crate::app_data::db::DbConnection;
 use crate::auth::{Authenticated, Permission};
 use crate::clans::Clan;
 use crate::error_handler::ApiError;
+use crate::list::List;
 use crate::list::levels::ExtendedBaseLevel;
 use crate::list::packs::{BasePack, PackWithTierResolved};
 use crate::list::packtiers::BasePackTier;
 use crate::list::profile::ProfileRecordResolved;
 use crate::list::records::Record;
-use crate::list::List;
 use crate::roles::Role;
 use crate::schema::{
     clan_members, clans, completed_packs, levels, levels_created, pack_tiers, packs, records,
     roles, user_leaderboard, user_roles,
 };
-use crate::users::badges::{UserBadge, UserBadgeResolved};
 use crate::users::User;
+use crate::users::badges::{UserBadge, UserBadgeResolved};
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

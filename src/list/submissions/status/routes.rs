@@ -7,7 +7,7 @@ use crate::{
     error_handler::{ApiError, ErrorResponse},
     list::submissions::status::{SubmissionsEnabled, SubmissionsEnabledFull},
 };
-use actix_web::{get, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

@@ -1,14 +1,14 @@
 use crate::app_data::db::DbConnection;
 use crate::clans::Clan;
 use crate::error_handler::ApiError;
-use crate::list::levels::records::LevelResolvedRecordExtended;
+use crate::list::List;
 use crate::list::levels::ExtendedBaseLevel;
 use crate::list::levels::LevelStatus;
+use crate::list::levels::records::LevelResolvedRecordExtended;
 use crate::list::profile::ProfileLevelCreators;
 use crate::list::profile::ProfileLevelPublisher;
 use crate::list::profile::ProfileRecordWithCount;
 use crate::list::records::Record;
-use crate::list::List;
 use crate::schema::{
     clan_member_points, clan_members, clans, clans_created_levels, clans_leaderboard, levels,
     min_placement_clans_records, records, users,

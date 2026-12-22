@@ -1,10 +1,10 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
-            levels::custom_copies::test_utils::create_test_custom_copy,
-            levels::test_utils::create_test_level, List,
+            List, levels::custom_copies::test_utils::create_test_custom_copy,
+            levels::test_utils::create_test_level,
         },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::create_test_user,
@@ -149,9 +149,10 @@ async fn list_custom_copies() {
     let data = body.as_array().unwrap();
 
     assert_eq!(data.len(), 2);
-    assert!(data
-        .iter()
-        .all(|x| x["added_by"]["id"] == user_id.to_string()));
+    assert!(
+        data.iter()
+            .all(|x| x["added_by"]["id"] == user_id.to_string())
+    );
     assert!(data.iter().all(|x| x["published"] == false));
 
     let req = test::TestRequest::get()
@@ -251,6 +252,8 @@ async fn create_custom_copy_requires_level_custom_copies_modify() {
     assert_error_response!(
         resp,
         StatusCode::FORBIDDEN,
-        Some("You do not have the required permission (level_custom_copies_modify) to access this endpoint"),
+        Some(
+            "You do not have the required permission (level_custom_copies_modify) to access this endpoint"
+        ),
     );
 }

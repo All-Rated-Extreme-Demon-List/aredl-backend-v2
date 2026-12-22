@@ -3,11 +3,12 @@ use crate::audit::AuditLogEntry;
 use crate::auth::oauth::OAuthProvider;
 use crate::error_handler::{ApiError, StartupError};
 use crate::providers::ProvidersAppState;
+use crate::providers::context::patreon::load_campaign_id;
 use crate::roles::RoleUser;
 use crate::scheduled::{parse_startup_schedule, sleep_until_next};
 use crate::schema::{oauth_connected_accounts, user_roles};
 use crate::utils::patreon::{patreon_plus_role_id, set_users_submissions_to_priority};
-use crate::{create_client, get_optional_secret, get_secret};
+use crate::{create_client, get_optional_secret};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -83,7 +84,7 @@ pub async fn start_patreon_plus_sync(
         return Ok(());
     };
     let schedule = parse_startup_schedule("PATREON_SYNC_SCHEDULE", &schedule_config)?;
-    get_secret("PATREON_CAMPAIGN_ID")?;
+    load_campaign_id()?;
     if providers.context.patreon_auth.is_none() {
         tracing::warn!("Patreon sync is enabled, but Patreon auth is not configured");
         return Ok(());
@@ -109,7 +110,7 @@ pub async fn sync(
         .as_ref()
         .ok_or_else(|| ApiError::BadRequest("Patreon auth is not configured"))?;
 
-    let campaign_id = get_secret("PATREON_CAMPAIGN_ID").map_err(ApiError::InternalServerError)?;
+    let campaign_id = load_campaign_id().map_err(ApiError::InternalServerError)?;
     let client = create_client().map_err(ApiError::InternalServerError)?;
     let token = patreon_auth.get_access_token(&db).await?;
 

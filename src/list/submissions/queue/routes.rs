@@ -1,16 +1,16 @@
-use crate::list::submissions::routes::SubmissionPath;
 use crate::list::List;
+use crate::list::submissions::routes::SubmissionPath;
 use crate::{
     app_data::db::DbAppState,
     auth::{Authenticated, UserAuth},
     cache_control::CacheController,
     error_handler::{ApiError, ErrorResponse},
     list::submissions::{
-        queue::{QueuePositionResponse, SubmissionQueue},
         Submission,
+        queue::{QueuePositionResponse, SubmissionQueue},
     },
 };
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

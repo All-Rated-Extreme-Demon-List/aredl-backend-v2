@@ -8,7 +8,7 @@ use crate::users::merge::requests::{
     ResolvedMergeRequest,
 };
 use actix_web::web;
-use actix_web::{get, post, HttpResponse, Result};
+use actix_web::{HttpResponse, Result, get, post};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;

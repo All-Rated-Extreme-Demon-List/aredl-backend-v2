@@ -1,15 +1,19 @@
 use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
-use crate::list::records::Record;
-use crate::list::submissions::sync::{RecordsSync, RecordsSyncProvider};
-use crate::list::submissions::Submission;
 use crate::list::List;
+use crate::list::records::Record;
+use crate::list::submissions::Submission;
 use crate::providers::ProvidersAppState;
 use crate::users::User;
-use actix_web::{post, web, HttpResponse};
+use actix_web::{HttpResponse, post, web};
 use std::sync::Arc;
 use utoipa::{OpenApi, ToSchema};
+
+use super::{
+    model::RecordsSync,
+    providers::{RecordsProviders, RecordsSyncProvider},
+};
 
 #[derive(serde::Deserialize, ToSchema)]
 struct RecordSyncPath {
@@ -43,15 +47,23 @@ async fn sync(
     db: web::Data<Arc<DbAppState>>,
     authenticated: Authenticated,
     path: web::Path<RecordSyncPath>,
-    providers: web::Data<Arc<ProvidersAppState>>,
+    video_providers: web::Data<Arc<ProvidersAppState>>,
+    records_providers: web::Data<Arc<RecordsProviders>>,
 ) -> Result<HttpResponse, ApiError> {
     let path = path.into_inner();
 
     let user = db
         .run(move |conn| User::find(conn, authenticated.user_id))
         .await?;
+    let records_provider =
+        records_providers
+            .get(path.provider, path.list)
+            .ok_or(ApiError::BadRequest(
+                "This provider is not supported to sync records for this list",
+            ))?;
+
     let (user, records_to_import) = web::block(move || {
-        let records_to_import = RecordsSync::sync(path.provider, path.list, &user)?;
+        let records_to_import = records_provider.fetch_records(&user)?;
         Ok::<_, ApiError>((user, records_to_import))
     })
     .await??;
@@ -62,7 +74,7 @@ async fn sync(
         })
         .await?;
 
-    Record::post_accept_actions(db, path.list, &result.changed_submissions, providers);
+    Record::post_accept_actions(db, path.list, &result.changed_submissions, video_providers);
 
     Ok(HttpResponse::Ok().json(result.submissions))
 }

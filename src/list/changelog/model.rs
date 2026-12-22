@@ -1,12 +1,12 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
-use crate::list::levels::{BaseLevel, LevelStatus};
 use crate::list::List;
+use crate::list::levels::{BaseLevel, LevelStatus};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::{levels, position_history};
 use chrono::{DateTime, Utc};
-use diesel::pg::Pg;
 use diesel::Selectable;
+use diesel::pg::Pg;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

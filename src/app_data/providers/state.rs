@@ -32,6 +32,21 @@ impl ProvidersAppState {
         Self { registry, context }
     }
 
+    pub(crate) fn from_context(context: ProviderContext) -> Self {
+        let registry = ProviderRegistry::new(vec![
+            Arc::new(YouTubeProvider) as Arc<dyn Provider>,
+            Arc::new(TwitchProvider) as Arc<dyn Provider>,
+            Arc::new(VimeoProvider) as Arc<dyn Provider>,
+            Arc::new(MedalProvider::from_env()) as Arc<dyn Provider>,
+            Arc::new(BiliBiliProvider) as Arc<dyn Provider>,
+            Arc::new(OutplayedProvider) as Arc<dyn Provider>,
+            Arc::new(GoogleDriveProvider) as Arc<dyn Provider>,
+            Arc::new(MegaProvider) as Arc<dyn Provider>,
+        ]);
+
+        Self::new(registry, context)
+    }
+
     pub fn parse_url(&self, url: &str) -> Result<NormalizedProviderMatch, ApiError> {
         let url = self.validate_is_url(url)?;
         self.registry.match_url(&url)
@@ -113,16 +128,5 @@ pub async fn init_app_state(db: Arc<DbAppState>) -> Arc<ProvidersAppState> {
         twitch_auth: twitch_state,
     };
 
-    let registry = ProviderRegistry::new(vec![
-        Arc::new(YouTubeProvider) as Arc<dyn Provider>,
-        Arc::new(TwitchProvider) as Arc<dyn Provider>,
-        Arc::new(VimeoProvider) as Arc<dyn Provider>,
-        Arc::new(MedalProvider) as Arc<dyn Provider>,
-        Arc::new(BiliBiliProvider) as Arc<dyn Provider>,
-        Arc::new(OutplayedProvider) as Arc<dyn Provider>,
-        Arc::new(GoogleDriveProvider) as Arc<dyn Provider>,
-        Arc::new(MegaProvider) as Arc<dyn Provider>,
-    ]);
-
-    Arc::new(ProvidersAppState::new(registry, context))
+    Arc::new(ProvidersAppState::from_context(context))
 }

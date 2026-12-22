@@ -6,7 +6,7 @@ mod routes;
 pub mod shifts_creator;
 pub mod sync_patreon_plus;
 
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};
 
 use crate::error_handler::{ConfigError, StartupError};
 use crate::get_secret;

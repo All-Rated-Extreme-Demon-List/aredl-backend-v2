@@ -1,12 +1,12 @@
 use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
-use crate::list::profile::user::ProfileResolved;
 use crate::list::List;
+use crate::list::profile::user::ProfileResolved;
 use crate::{
     app_data::db::DbAppState,
     auth::{Authenticated, UserAuth},
 };
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::OpenApi;

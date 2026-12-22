@@ -2,7 +2,7 @@ use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, Permission, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::users::BaseUser;
-use actix_web::{delete, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, patch, post, web};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;

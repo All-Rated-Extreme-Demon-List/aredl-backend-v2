@@ -1,5 +1,5 @@
-use crate::list::levels::LevelStatus;
 use crate::list::List;
+use crate::list::levels::LevelStatus;
 use crate::{
     app_data::db::DbConnection,
     auth::{Authenticated, Permission},
@@ -9,7 +9,7 @@ use crate::{
     users::ExtendedBaseUser,
 };
 use chrono::{DateTime, Utc};
-use diesel::{pg::Pg, sql_types::Bool, BoxableExpression, Selectable};
+use diesel::{BoxableExpression, Selectable, pg::Pg, sql_types::Bool};
 use diesel_derive_enum::DbEnum;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

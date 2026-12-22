@@ -3,15 +3,15 @@ use crate::audit::AuditLogEntry;
 use crate::auth::{Authenticated, Permission, UserAuth};
 use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
+use crate::list::List;
 use crate::list::levels::history::HistoryLevelFull;
 use crate::list::levels::{
-    creators, custom_copies, history, id_resolver::resolve_level_id, packs, records, Level,
-    LevelPlace, LevelUpdate, LevelWithUserCompletionStatus, ResolvedLevel,
+    Level, LevelPlace, LevelUpdate, LevelWithUserCompletionStatus, ResolvedLevel, creators,
+    custom_copies, history, id_resolver::resolve_level_id, packs, records,
 };
-use crate::list::levels::{notes, tags, updates, LevelQueryOptions};
-use crate::list::List;
+use crate::list::levels::{LevelQueryOptions, notes, tags, updates};
 use crate::scheduled::refresh_level_data;
-use actix_web::{get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, patch, post, web};
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;

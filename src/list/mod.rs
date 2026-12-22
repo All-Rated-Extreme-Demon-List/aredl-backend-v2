@@ -19,7 +19,7 @@ mod statistics;
 pub mod tags;
 
 pub mod submissions;
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};
 
 #[derive(
     Debug,

@@ -1,16 +1,16 @@
 use actix_http::header;
 use actix_web::body::BoxBody;
 use actix_web::dev::{Service, ServiceRequest, ServiceResponse, Transform};
-use actix_web::{web, Error, HttpMessage as _, HttpRequest, ResponseError as _};
-use futures_util::future::{ready, LocalBoxFuture, Ready};
+use actix_web::{Error, HttpMessage as _, HttpRequest, ResponseError as _, web};
+use futures_util::future::{LocalBoxFuture, Ready, ready};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use crate::app_data::auth::AuthAppState;
 use crate::app_data::db::DbAppState;
-use crate::auth::token::{decode_token, decode_user_claims, UserClaims};
-use crate::auth::{permission, Permission};
+use crate::auth::token::{UserClaims, decode_token, decode_user_claims};
+use crate::auth::{Permission, permission};
 
 use crate::auth::token::check_token_valid;
 use crate::error_handler::ApiError;

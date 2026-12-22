@@ -32,7 +32,8 @@ mod utils;
 use crate::app_data::{auth as auth_data, db};
 use crate::cache_control::CacheController;
 use crate::docs::ApiDoc;
-use crate::error_handler::{configure_extractor_errors, ConfigError, StartupError};
+use crate::error_handler::{ConfigError, StartupError, configure_extractor_errors};
+use crate::list::submissions::records_providers;
 use crate::scheduled::{
     data_cleaner::start_data_cleaner, refresh_discord_avatars::start_discord_avatars_refresher,
     refresh_level_data::start_level_data_refresher, refresh_matviews::start_matviews_refresher,
@@ -40,11 +41,11 @@ use crate::scheduled::{
 };
 use actix_cors::Cors;
 use actix_http::StatusCode;
+use actix_web::Error;
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::middleware::NormalizePath;
-use actix_web::Error;
-use actix_web::{web, App, HttpServer};
+use actix_web::{App, HttpServer, web};
 use actix_web_prom::PrometheusMetricsBuilder;
 
 use dotenvy::dotenv;
@@ -55,9 +56,9 @@ use std::fs;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing::Span;
-use tracing_actix_web::{root_span, DefaultRootSpanBuilder, RootSpanBuilder, TracingLogger};
-use tracing_subscriber::fmt::format::FmtSpan;
+use tracing_actix_web::{DefaultRootSpanBuilder, RootSpanBuilder, TracingLogger, root_span};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::format::FmtSpan;
 use users::avatar::AvatarRefresher;
 use utoipa::OpenApi as _;
 use utoipa_rapidoc::RapiDoc;
@@ -103,6 +104,7 @@ async fn main() -> Result<(), StartupError> {
     let auth_app_state = auth_data::init_app_state()?;
 
     let providers_app_state = providers::init_app_state(db_app_state.clone()).await;
+    let records_providers_app_state = records_providers::init_app_state();
 
     let avatar_refresher = Arc::new(AvatarRefresher::new(&providers_app_state)?);
 
@@ -158,6 +160,7 @@ async fn main() -> Result<(), StartupError> {
                     .app_data(web::Data::new(auth_app_state.clone()))
                     .app_data(web::Data::new(db_app_state.clone()))
                     .app_data(web::Data::new(providers_app_state.clone()))
+                    .app_data(web::Data::new(records_providers_app_state.clone()))
                     .app_data(web::Data::new(avatar_refresher.clone()))
                     .app_data(web::Data::new(notify_tx.clone()))
                     .wrap(CacheController::default_no_store())
@@ -201,10 +204,10 @@ pub struct AppRootSpanBuilder;
 impl RootSpanBuilder for AppRootSpanBuilder {
     fn on_request_start(request: &ServiceRequest) -> Span {
         let query = request.query_string();
-        let span = {
+
+        {
             root_span!(request, user_id = tracing::field::Empty, query = %query, body = tracing::field::Empty)
-        };
-        span
+        }
     }
 
     fn on_request_end<B: MessageBody>(span: Span, outcome: &Result<ServiceResponse<B>, Error>) {

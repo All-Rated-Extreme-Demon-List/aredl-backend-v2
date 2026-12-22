@@ -2,9 +2,9 @@ use crate::auth::{Permission, UserAuth};
 use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::list::bounty::completions::ResolvedCompletedBounty;
-use crate::list::{bounty::routes::BountyPath, List};
+use crate::list::{List, bounty::routes::BountyPath};
 use crate::{app_data::db::DbAppState, list::bounty::Bounty};
-use actix_web::{get, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

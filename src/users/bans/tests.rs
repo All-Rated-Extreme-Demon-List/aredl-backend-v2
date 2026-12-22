@@ -1,24 +1,24 @@
 #[cfg(test)]
 use {
     super::{
-        test_utils::{create_test_ban, get_test_ban},
         UserBan,
+        test_utils::{create_test_ban, get_test_ban},
     },
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         test_utils::{assert_error_response, init_test_app},
         users::{
+            AccountStatus,
             test_utils::{
                 create_test_user, create_test_user_with_permissions, get_test_user,
                 set_test_user_preferred_account_status,
             },
-            AccountStatus,
         },
     },
     actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
     chrono::{Duration, Timelike as _, Utc},
-    serde_json::{json, Value},
+    serde_json::{Value, json},
 };
 
 #[actix_web::test]

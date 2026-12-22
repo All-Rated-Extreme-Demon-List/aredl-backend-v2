@@ -9,4 +9,4 @@ mod tests;
 pub mod test_utils;
 
 pub use model::*;
-pub use routes::{init_routes, ApiDoc};
+pub use routes::{ApiDoc, init_routes};

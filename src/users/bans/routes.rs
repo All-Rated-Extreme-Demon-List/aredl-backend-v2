@@ -3,11 +3,11 @@ use crate::{
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
     users::{
-        bans::{UserBan, UserBanCreate, UserBanResolved, UserBanUpdate},
         User,
+        bans::{UserBan, UserBanCreate, UserBanResolved, UserBanUpdate},
     },
 };
-use actix_web::{get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, get, patch, post, web};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;

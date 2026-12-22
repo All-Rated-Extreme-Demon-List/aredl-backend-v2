@@ -1,8 +1,9 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, oauth::OAuthProvider, Permission},
+        auth::{Permission, create_test_token, oauth::OAuthProvider},
         list::{
+            List,
             levels::test_utils::{
                 create_test_level, create_test_level_for_list, create_test_level_with_record,
             },
@@ -13,17 +14,16 @@ use {
                 set_test_record_completion_time, set_test_record_mobile,
                 set_test_record_verification,
             },
-            List,
         },
         providers::{
-            context::{google::new_google_context, ProviderContext},
+            ProvidersAppState,
+            context::ProviderContext,
             list::youtube::YouTubeProvider,
             model::{Provider, ProviderRegistry},
             test_utils::{
-                clear_oauth_env, mock_google_token_endpoint, mock_youtube_videos_endpoint,
-                seed_oauth_token, set_oauth_env,
+                mock_google_token_endpoint, mock_youtube_videos_endpoint, seed_oauth_token,
+                test_oauth_context,
             },
-            ProvidersAppState,
         },
         schema::records,
         {test_utils::*, users::test_utils::create_test_user},
@@ -808,17 +808,13 @@ async fn get_records_sort_longest_completion_time() {
 #[actix_web::test]
 #[serial]
 async fn update_timestamp_endpoint_fetches_youtube_published_at() {
-    clear_oauth_env(OAuthProvider::Google);
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Google, &server.base_url());
     mock_google_token_endpoint(&server, 3600, "test_access").await;
 
     let yt_mock =
         mock_youtube_videos_endpoint(&server, "xvFZjo5PgG0", "2009-10-25T06:57:33Z").await;
 
-    let google_auth = new_google_context()
-        .await
-        .expect("Failed to create Google OAuth context");
+    let google_auth = test_oauth_context(OAuthProvider::Google, &server.base_url());
 
     let providers_app_state = Arc::new(ProvidersAppState::new(
         ProviderRegistry::new(vec![Arc::new(YouTubeProvider) as Arc<dyn Provider>]),
@@ -890,6 +886,4 @@ async fn update_timestamp_endpoint_fetches_youtube_published_at() {
     let got_dt: DateTime<Utc> = got.parse().expect("achieved_at must be RFC3339");
     let expected: DateTime<Utc> = "2009-10-25T06:57:33Z".parse().unwrap();
     assert_eq!(got_dt, expected);
-
-    clear_oauth_env(OAuthProvider::Google);
 }

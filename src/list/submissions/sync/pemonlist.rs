@@ -1,6 +1,10 @@
 use serde::Deserialize;
 
-use crate::{error_handler::ApiError, list::submissions::sync::RecordToSync, users::User};
+use super::{
+    model::RecordToSync,
+    providers::{RecordsProvider, RecordsSyncProvider},
+};
+use crate::{error_handler::ApiError, list::List, users::User};
 
 #[derive(Debug, Deserialize)]
 pub struct PemonlistPlayer {
@@ -33,20 +37,45 @@ enum PemonlistResponse {
     Ok(PemonlistPlayer),
 }
 
-pub struct Pemonlist;
+pub struct Pemonlist {
+    base_url: String,
+}
 
 impl Pemonlist {
-    pub fn sync(user: User) -> Result<Vec<RecordToSync>, ApiError> {
-        let Some(player_discord_id) = user.discord_id else {
+    pub(crate) fn new(base_url: String) -> Self {
+        Self { base_url }
+    }
+
+    pub(crate) fn from_env() -> Self {
+        Self::new(
+            std::env::var("PEMONLIST_API_URL")
+                .unwrap_or_else(|_| "https://pemonlist.com/api/player".to_owned()),
+        )
+    }
+}
+
+impl RecordsProvider for Pemonlist {
+    fn id(&self) -> RecordsSyncProvider {
+        RecordsSyncProvider::Pemonlist
+    }
+
+    fn list(&self) -> List {
+        List::Platformer
+    }
+
+    fn fetch_records(&self, user: &User) -> Result<Vec<RecordToSync>, ApiError> {
+        let Some(player_discord_id) = user.discord_id.as_deref() else {
             return Err(ApiError::UnprocessableEntity(
                 "Given user does not have a discord id",
             ));
         };
 
         let client = reqwest::blocking::Client::new();
-        let base_url = std::env::var("PEMONLIST_API_URL")
-            .unwrap_or_else(|_| "https://pemonlist.com/api/player".to_owned());
-        let url = format!("{}/{}", base_url.trim_end_matches('/'), player_discord_id);
+        let url = format!(
+            "{}/{}",
+            self.base_url.trim_end_matches('/'),
+            player_discord_id
+        );
         let resp = client
             .get(&url)
             .send()
@@ -86,7 +115,9 @@ impl Pemonlist {
 
         Ok(records)
     }
+}
 
+impl Pemonlist {
     fn parse_formatted_ms(s: &str) -> Result<i64, ApiError> {
         let (hms, millis) = s.split_once('.').unwrap_or((s, "0"));
 

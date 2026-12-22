@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use actix_web::{get, web, HttpRequest, HttpResponse};
-use actix_ws::{handle, Message};
+use actix_web::{HttpRequest, HttpResponse, get, web};
+use actix_ws::{Message, handle};
 use futures_util::StreamExt as _;
 use tokio::{sync::broadcast, time::interval};
 use utoipa::OpenApi;

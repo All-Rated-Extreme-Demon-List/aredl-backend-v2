@@ -4,11 +4,11 @@ use {
     crate::{
         clans::test_utils::{create_test_clan, create_test_clan_member},
         list::{
+            levels::LevelStatus,
             levels::test_utils::{
                 add_test_level_creators, create_test_level, create_test_level_with_publisher,
                 create_test_level_with_record, set_test_level_status,
             },
-            levels::LevelStatus,
             profile::clan::test_utils::refresh_test_clan_created_levels,
             records::test_utils::{
                 create_test_record, set_test_record_achieved_at, set_test_record_verification,
@@ -105,12 +105,16 @@ async fn get_clan_includes_created_levels_and_matching_creators() {
     actual_creator_ids.sort();
     assert_eq!(actual_creator_ids, expected_creator_ids);
 
-    assert!(published
-        .iter()
-        .any(|entry| entry["id"].as_str() == Some(&published_level_id.to_string())));
-    assert!(!published
-        .iter()
-        .any(|entry| entry["id"].as_str() == Some(&created_level_id.to_string())));
+    assert!(
+        published
+            .iter()
+            .any(|entry| entry["id"].as_str() == Some(&published_level_id.to_string()))
+    );
+    assert!(
+        !published
+            .iter()
+            .any(|entry| entry["id"].as_str() == Some(&created_level_id.to_string()))
+    );
 }
 
 #[actix_web::test]
@@ -165,11 +169,13 @@ async fn get_clan_includes_completion_counts_and_member_points() {
     let legacy_record = find_profile_record_for_level(&body, legacy_level);
     assert_eq!(legacy_record["completion_count"].as_i64(), Some(1));
 
-    assert!(!body["records"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|record| record["level"]["id"].as_str() == Some(&removed_level.to_string())));
+    assert!(
+        !body["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|record| record["level"]["id"].as_str() == Some(&removed_level.to_string()))
+    );
 
     let shared_points = shared_record["level"]["points"].as_f64().unwrap();
     let solo_points = find_profile_record_for_level(&body, solo_level)["level"]["points"]
@@ -197,11 +203,13 @@ async fn get_clan_includes_completion_counts_and_member_points() {
         shared_points / 3.0,
     );
 
-    assert!(!body["members_points"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry["member"]["id"].as_str() == Some(&unranked_member.to_string())));
+    assert!(
+        !body["members_points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["member"]["id"].as_str() == Some(&unranked_member.to_string()))
+    );
 
     let old_time: DateTime<Utc> = "2020-01-01T00:00:00Z".parse().unwrap();
     let middle_time: DateTime<Utc> = "2020-06-01T00:00:00Z".parse().unwrap();

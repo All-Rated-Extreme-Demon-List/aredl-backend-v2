@@ -1,6 +1,6 @@
 use crate::list::{
-    bounty, changelog, leaderboard, levels, packs, packtiers, profile, records, statistics,
-    submissions, tags, List,
+    List, bounty, changelog, leaderboard, levels, packs, packtiers, profile, records, statistics,
+    submissions, tags,
 };
 use crate::utils::redirect_prefix;
 use actix_web::web;

@@ -2,15 +2,15 @@ use crate::app_data::db::DbAppState;
 use crate::auth::{Authenticated, Permission, UserAuth};
 use crate::cache_control::CacheController;
 use crate::error_handler::{ApiError, ErrorResponse};
+use crate::list::List;
 use crate::list::levels::id_resolver::resolve_level_id;
 use crate::list::records::model::{RecordInsert, RecordSortField, ResolvedRecordPage};
 use crate::list::records::{
     MutualVictors, MutualVictorsQuery, Record, RecordPatch, RecordsQueryOptions, ResolvedRecord,
 };
-use crate::list::List;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::providers::ProvidersAppState;
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use serde::Deserialize;
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;

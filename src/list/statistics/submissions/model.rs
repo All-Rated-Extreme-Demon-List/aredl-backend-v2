@@ -1,6 +1,6 @@
 use crate::app_data::db::DbConnection;
-use crate::list::levels::ExtendedBaseLevel;
 use crate::list::List;
+use crate::list::levels::ExtendedBaseLevel;
 use crate::{
     error_handler::ApiError,
     schema::{levels, submission_totals},

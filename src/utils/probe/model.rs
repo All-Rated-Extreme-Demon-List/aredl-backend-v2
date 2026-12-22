@@ -54,7 +54,7 @@ impl<'a> ExifInfo<'a> {
             JsonValue::Array(array) => array.first()?.as_object()?,
             JsonValue::Object(object) => object,
             JsonValue::Null | JsonValue::Bool(_) | JsonValue::Number(_) | JsonValue::String(_) => {
-                return None
+                return None;
             }
         };
 
@@ -193,36 +193,35 @@ impl ContentDataLocation {
             ffprobe_field.data.is_none() && info.is_mp4_like() && info.moov_offset().is_some()
         });
 
-        if try_mp4_moov {
-            if let Some(info) = exif_info {
-                if let Some(moov_offset) = info.moov_offset() {
-                    match self.fetch_from_offset(moov_offset).await {
-                        Err(_e) => {}
-                        Ok(moov_bytes) => {
-                            let moov_file = save_to_temp_file(&moov_bytes)?;
-                            let moov_path = moov_file.path();
+        if try_mp4_moov
+            && let Some(info) = exif_info
+            && let Some(moov_offset) = info.moov_offset()
+        {
+            match self.fetch_from_offset(moov_offset).await {
+                Err(_e) => {}
+                Ok(moov_bytes) => {
+                    let moov_file = save_to_temp_file(&moov_bytes)?;
+                    let moov_path = moov_file.path();
 
-                            let (ffprobe_moov_res, exif_moov_res) =
-                                join!(async { Self::get_ffprobe(moov_path).await }, async {
-                                    Self::get_exiftool(moov_path).await
-                                },);
+                    let (ffprobe_moov_res, exif_moov_res) =
+                        join!(async { Self::get_ffprobe(moov_path).await }, async {
+                            Self::get_exiftool(moov_path).await
+                        },);
 
-                            match ffprobe_moov_res {
-                                Ok(v) => {
-                                    ffprobe_field.set_ok(v);
-                                }
-                                Err(e) => {
-                                    ffprobe_field.set_err(e.error_message);
-                                }
-                            }
-                            match exif_moov_res {
-                                Ok(v) => {
-                                    exif_field.set_ok(v);
-                                }
-                                Err(e) => {
-                                    exif_field.set_err(e.error_message);
-                                }
-                            }
+                    match ffprobe_moov_res {
+                        Ok(v) => {
+                            ffprobe_field.set_ok(v);
+                        }
+                        Err(e) => {
+                            ffprobe_field.set_err(e.error_message);
+                        }
+                    }
+                    match exif_moov_res {
+                        Ok(v) => {
+                            exif_field.set_ok(v);
+                        }
+                        Err(e) => {
+                            exif_field.set_err(e.error_message);
                         }
                     }
                 }

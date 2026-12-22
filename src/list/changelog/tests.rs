@@ -3,8 +3,8 @@ use {
     crate::{
         list::changelog::test_utils::insert_history_entry,
         list::levels::{
-            test_utils::{create_test_level, set_test_level_position, set_test_level_status},
             LevelStatus,
+            test_utils::{create_test_level, set_test_level_position, set_test_level_status},
         },
         test_utils::*,
     },

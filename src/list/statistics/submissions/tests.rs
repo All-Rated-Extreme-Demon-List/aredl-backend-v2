@@ -6,15 +6,15 @@ use {
         list::{
             levels::test_utils::create_test_level,
             statistics::submissions::ResolvedQueueLevelSubmissionsRow,
-            submissions::test_utils::{create_test_submission, set_test_submission_status},
             submissions::SubmissionStatus,
+            submissions::test_utils::{create_test_submission, set_test_submission_status},
         },
         test_utils::init_test_app,
         users::test_utils::create_test_user,
     },
     actix_web::{
         http::header,
-        test::{self, read_body_json, TestRequest},
+        test::{self, TestRequest, read_body_json},
     },
 };
 

@@ -1,18 +1,18 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         list::{
             levels::test_utils::create_test_level,
             statistics::submissions::daily::{
-                test_utils::{clear_test_submission_daily_stats, refresh_test_submission_stats},
                 ResolvedLeaderboardRow,
+                test_utils::{clear_test_submission_daily_stats, refresh_test_submission_stats},
             },
             submissions::{
+                SubmissionStatus,
                 test_utils::{
                     create_test_submission_with_user, insert_history_entry, set_history_timestamp,
                 },
-                SubmissionStatus,
             },
         },
         test_utils::{assert_error_response, init_test_app},
@@ -260,7 +260,9 @@ async fn submission_stats_requires_review_permission() {
     assert_error_response!(
         resp,
         StatusCode::FORBIDDEN,
-        Some("You do not have the required permission (submission_see_statistics) to access this endpoint"),
+        Some(
+            "You do not have the required permission (submission_see_statistics) to access this endpoint"
+        ),
     );
 }
 
@@ -278,7 +280,9 @@ async fn submission_leaderboard_requires_see_other_reviewer_statistics_permissio
     assert_error_response!(
         resp,
         StatusCode::FORBIDDEN,
-        Some("You do not have the required permission (submission_see_statistics) to access this endpoint"),
+        Some(
+            "You do not have the required permission (submission_see_statistics) to access this endpoint"
+        ),
     );
 }
 

@@ -9,7 +9,7 @@ use crate::{
     users::ExtendedBaseUser,
 };
 use chrono::{DateTime, Datelike as _, NaiveDate, Timelike as _, Utc, Weekday as ChronoWeekday};
-use diesel::{pg::Pg, AsChangeset, Identifiable, Queryable};
+use diesel::{AsChangeset, Identifiable, Queryable, pg::Pg};
 use diesel_derive_enum::DbEnum;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

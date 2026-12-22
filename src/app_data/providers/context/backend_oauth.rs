@@ -5,12 +5,15 @@ use crate::error_handler::ApiError;
 use crate::get_secret;
 use crate::schema::oauth_tokens;
 
+#[cfg(test)]
+use {crate::error_handler::ConfigError, crate::test_utils::read_dotenv_value};
+
 use base64::{
-    engine::general_purpose::STANDARD, engine::general_purpose::URL_SAFE_NO_PAD, Engine as _,
+    Engine as _, engine::general_purpose::STANDARD, engine::general_purpose::URL_SAFE_NO_PAD,
 };
 use chacha20poly1305::{
-    aead::{Aead as _, Generate as _, KeyInit as _, Payload},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead as _, Generate as _, KeyInit as _, Payload},
 };
 use chrono::{Duration as ChronoDuration, Utc};
 use serde::Deserialize;
@@ -266,10 +269,10 @@ impl OAuthProviderContext {
         {
             let mutex = backend_token_state.token.lock().await;
 
-            if let Some(cached_token) = &*mutex {
-                if let Some(access_token) = Self::valid_cached_access_token(cached_token) {
-                    return Ok(access_token);
-                }
+            if let Some(cached_token) = &*mutex
+                && let Some(access_token) = Self::valid_cached_access_token(cached_token)
+            {
+                return Ok(access_token);
             }
         }
 
@@ -315,7 +318,15 @@ pub fn oauth_token_aad(provider: OAuthProvider, field: &str) -> Vec<u8> {
 
 fn token_cipher() -> Result<&'static XChaCha20Poly1305, ApiError> {
     let cipher_result = TOKEN_CIPHER.get_or_init(|| {
-        let secret = get_secret("OAUTH_TOKEN_ENCRYPTION_KEY").map_err(|error| error.to_string())?;
+        let secret = get_secret("OAUTH_TOKEN_ENCRYPTION_KEY");
+        #[cfg(test)]
+        let secret = match secret {
+            Err(error @ ConfigError::MissingSecret { .. }) => {
+                read_dotenv_value("OAUTH_TOKEN_ENCRYPTION_KEY").ok_or(error)
+            }
+            result => result,
+        };
+        let secret = secret.map_err(|error| error.to_string())?;
 
         let key = STANDARD
             .decode(secret)

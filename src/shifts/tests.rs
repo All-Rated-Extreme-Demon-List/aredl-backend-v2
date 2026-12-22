@@ -1,11 +1,11 @@
 #[cfg(test)]
 use {
     crate::{
-        auth::{create_test_token, Permission},
+        auth::{Permission, create_test_token},
         roles::test_utils::{add_user_to_role, create_test_role_with_permission},
         scheduled::shifts_creator::CreateShiftsResult,
         shifts::{
-            recurring::{parse_timezone, RecurringShift},
+            recurring::{RecurringShift, parse_timezone},
             test_utils::{create_test_recurring_shift, create_test_shift, test_shifts_for_user},
         },
         {
@@ -78,11 +78,13 @@ async fn get_my_shifts_returns_only_authenticated_reviewers_shifts() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success(), "status is {}", resp.status());
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|x| x["user"].as_object().unwrap()["id"].as_str().unwrap() == user_id.to_string()));
+    assert!(
+        body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["user"].as_object().unwrap()["id"].as_str().unwrap() == user_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -202,11 +204,12 @@ async fn list_recurring_shifts() {
     let resp = test::call_service(&app, req).await;
     assert!(resp.status().is_success(), "status is {}", resp.status());
     let body: serde_json::Value = read_body_json(resp).await;
-    assert!(body
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|x| x["user"]["id"].as_str().unwrap() == user_id.to_string()));
+    assert!(
+        body.as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["user"]["id"].as_str().unwrap() == user_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -230,12 +233,14 @@ async fn list_recurring_shifts_hides_hidden_reviewers_for_non_auditor() {
     let body: serde_json::Value = read_body_json(resp).await;
     let arr = body.as_array().unwrap();
 
-    assert!(!arr
-        .iter()
-        .any(|x| x["user"]["id"].as_str().unwrap() == hidden_reviewer_id.to_string()));
-    assert!(arr
-        .iter()
-        .any(|x| x["user"]["id"].as_str().unwrap() == visible_reviewer_id.to_string()));
+    assert!(
+        !arr.iter()
+            .any(|x| x["user"]["id"].as_str().unwrap() == hidden_reviewer_id.to_string())
+    );
+    assert!(
+        arr.iter()
+            .any(|x| x["user"]["id"].as_str().unwrap() == visible_reviewer_id.to_string())
+    );
 }
 
 #[actix_web::test]
@@ -261,9 +266,10 @@ async fn list_recurring_shifts_keeps_hidden_reviewers_for_auditor() {
     let body: serde_json::Value = read_body_json(resp).await;
     let arr = body.as_array().unwrap();
 
-    assert!(arr
-        .iter()
-        .any(|x| x["user"]["id"].as_str().unwrap() == hidden_reviewer_id.to_string()));
+    assert!(
+        arr.iter()
+            .any(|x| x["user"]["id"].as_str().unwrap() == hidden_reviewer_id.to_string())
+    );
 }
 
 #[actix_web::test]

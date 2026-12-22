@@ -1,7 +1,7 @@
 use crate::app_data::db::DbConnection;
 use crate::error_handler::ApiError;
-use crate::list::levels::{BaseLevel, LevelStatus};
 use crate::list::List;
+use crate::list::levels::{BaseLevel, LevelStatus};
 use crate::schema::{levels, position_history_full_view};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

@@ -1,6 +1,6 @@
 use crate::app_data::db::DbConnection;
 use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
-use crate::auth::{permission, Authenticated, Permission};
+use crate::auth::{Authenticated, Permission, permission};
 use crate::clans::{Clan, ClanMember};
 use crate::error_handler::ApiError;
 use crate::list::records::Record;
@@ -13,7 +13,7 @@ use crate::schema::{
 };
 use crate::users::badges::{UserBadge, UserBadgeResolved};
 use crate::users::id_resolver::UserIdentifier;
-use crate::users::{user_ilike_filter, AccountStatus};
+use crate::users::{AccountStatus, user_ilike_filter};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use diesel::pg::Pg;
 use diesel::sql_types::VarChar;

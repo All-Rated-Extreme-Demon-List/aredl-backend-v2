@@ -1,9 +1,20 @@
 use crate::auth::oauth::OAuthClientConfig;
 use crate::auth::oauth::OAuthProvider;
-use crate::get_optional_secret;
+use crate::error_handler::ConfigError;
 use crate::providers::context::backend_oauth::{
     BackendGrantType, BackendTokenState, OAuthProviderContext,
 };
+use crate::{get_optional_secret, get_secret};
+
+pub(crate) const TEST_PATREON_CAMPAIGN_ID: &str = "campaign_aredl";
+
+pub(crate) fn load_campaign_id() -> Result<String, ConfigError> {
+    if cfg!(test) {
+        Ok(TEST_PATREON_CAMPAIGN_ID.to_owned())
+    } else {
+        get_secret("PATREON_CAMPAIGN_ID")
+    }
+}
 
 pub async fn new_patreon_context() -> Option<OAuthProviderContext> {
     let client_secret = get_optional_secret("PATREON_OAUTH_CLIENT_CONFIG")?;

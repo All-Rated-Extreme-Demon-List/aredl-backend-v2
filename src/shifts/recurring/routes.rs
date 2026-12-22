@@ -5,12 +5,11 @@ use crate::{
     auth::{Authenticated, Permission, UserAuth},
     error_handler::{ApiError, ErrorResponse},
     shifts::{
-        parse_timezone,
+        ResolvedRecurringShift, parse_timezone,
         recurring::{RecurringShift, RecurringShiftInsert, RecurringShiftPatch},
-        ResolvedRecurringShift,
     },
 };
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use chrono::{NaiveDate, Utc};
 use serde::Deserialize;
 use std::sync::Arc;

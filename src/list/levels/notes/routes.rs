@@ -1,5 +1,6 @@
-use crate::list::{levels::routes::LevelPath, List};
+use crate::list::{List, levels::routes::LevelPath};
 use crate::{
+    CacheController,
     app_data::db::DbAppState,
     audit::AuditLogEntry,
     auth::{Authenticated, Permission, UserAuth},
@@ -11,9 +12,8 @@ use crate::{
             LevelNotesType,
         },
     },
-    CacheController,
 };
-use actix_web::{delete, get, patch, post, web, HttpResponse};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 use uuid::Uuid;

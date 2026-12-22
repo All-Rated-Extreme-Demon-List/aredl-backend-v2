@@ -5,9 +5,9 @@ use crate::list::levels::id_resolver::resolve_level_id;
 use crate::list::levels::records::{
     LevelResolvedRecordExtended, LevelResolvedRecordPage, RecordQuery,
 };
-use crate::list::{levels::routes::LevelPath, List};
+use crate::list::{List, levels::routes::LevelPath};
 use crate::page_helper::{PageQuery, Paginated};
-use actix_web::{get, web, HttpResponse};
+use actix_web::{HttpResponse, get, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

@@ -1,16 +1,16 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use strum_macros::Display;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::providers::RecordsSyncProvider;
 use crate::{
     app_data::db::DbConnection,
     error_handler::ApiError,
     list::{
-        levels::LevelStatus,
-        submissions::{sync::pemonlist::Pemonlist, Submission, SubmissionStatus},
         List,
+        levels::LevelStatus,
+        submissions::{Submission, SubmissionStatus},
     },
     schema::{levels, submissions},
     users::User,
@@ -19,11 +19,6 @@ use crate::{
 use diesel::prelude::*;
 use std::collections::HashMap;
 
-#[derive(Display, Clone, Copy, ToSchema, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RecordsSyncProvider {
-    Pemonlist,
-}
 pub struct RecordsSync;
 
 pub struct RecordsSyncResult {
@@ -40,23 +35,6 @@ pub struct RecordToSync {
 }
 
 impl RecordsSync {
-    pub fn sync(
-        provider: RecordsSyncProvider,
-        list: List,
-        user: &User,
-    ) -> Result<Vec<RecordToSync>, ApiError> {
-        let imported_records: Vec<RecordToSync> = match (provider, list) {
-            (RecordsSyncProvider::Pemonlist, List::Platformer) => Pemonlist::sync(user.clone())?,
-            (_, _) => {
-                return Err(ApiError::BadRequest(
-                    "This provider is not supported to sync records for this list",
-                ));
-            }
-        };
-
-        Ok(imported_records)
-    }
-
     pub fn import_records(
         conn: &mut DbConnection,
         provider: RecordsSyncProvider,

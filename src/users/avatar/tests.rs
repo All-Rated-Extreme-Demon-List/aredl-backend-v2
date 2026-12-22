@@ -1,6 +1,5 @@
-use crate::auth::{create_test_token, oauth::OAuthProvider, Permission};
-use crate::providers::test_utils::{clear_oauth_env, set_oauth_env};
-use crate::test_utils::{assert_error_response, init_test_app};
+use crate::auth::{Permission, create_test_token, oauth::OAuthProvider};
+use crate::test_utils::{TestAppOptions, assert_error_response, init_test_app_with};
 use crate::users::test_utils::{create_test_user, get_test_user, set_test_user_discord_id};
 use actix_web::{http::StatusCode, test};
 use httpmock::{Method::GET, MockServer};
@@ -11,8 +10,6 @@ use serial_test::serial;
 #[serial]
 async fn refresh_updates_target_and_rate_limit_is_respected() {
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Discord, &server.base_url());
-    std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token");
     let mock = server.mock_async(|when, then| {
         when.method(GET).path("/api/v10/users/123");
         then.status(200)
@@ -20,7 +17,9 @@ async fn refresh_updates_target_and_rate_limit_is_respected() {
             .header("x-ratelimit-reset-after", "10")
             .json_body(json!({"avatar": "new-avatar", "avatar_decoration_data": {"asset": "new-decoration"}}));
     }).await;
-    let (app, db, auth, _) = init_test_app().await;
+    let mut options = TestAppOptions::with_oauth(OAuthProvider::Discord, &server.base_url());
+    options.avatar_bot_token = Some("test_bot_token");
+    let (app, db, auth, _) = init_test_app_with(options).await;
     let (user_id, username) = create_test_user(&db, None).await;
     let (staff_id, _) = create_test_user(&db, Some(Permission::UserModify)).await;
     set_test_user_discord_id(&db, user_id, "123").await;
@@ -59,17 +58,15 @@ async fn refresh_updates_target_and_rate_limit_is_respected() {
     assert!(response.headers().contains_key("Retry-After"));
     assert_error_response!(response, StatusCode::TOO_MANY_REQUESTS, None);
     mock.assert_calls_async(1).await;
-    clear_oauth_env(OAuthProvider::Discord);
-    std::env::remove_var("DISCORD_BOT_TOKEN");
 }
 
 #[actix_web::test]
 #[serial]
 async fn refresh_fails_for_user_without_discord() {
     let server = MockServer::start_async().await;
-    set_oauth_env(OAuthProvider::Discord, &server.base_url());
-    std::env::set_var("DISCORD_BOT_TOKEN", "test_bot_token");
-    let (app, db, auth, _) = init_test_app().await;
+    let mut options = TestAppOptions::with_oauth(OAuthProvider::Discord, &server.base_url());
+    options.avatar_bot_token = Some("test_bot_token");
+    let (app, db, auth, _) = init_test_app_with(options).await;
     let (user_id, _) = create_test_user(&db, None).await;
     let token =
         create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
@@ -86,6 +83,4 @@ async fn refresh_fails_for_user_without_discord() {
         StatusCode::BAD_REQUEST,
         Some("User has no linked Discord account")
     );
-    clear_oauth_env(OAuthProvider::Discord);
-    std::env::remove_var("DISCORD_BOT_TOKEN");
 }

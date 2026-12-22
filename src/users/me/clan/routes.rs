@@ -3,7 +3,7 @@ use crate::auth::{Authenticated, UserAuth};
 use crate::clans::Clan;
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::users::me::clan::invites;
-use actix_web::{post, web, HttpResponse};
+use actix_web::{HttpResponse, post, web};
 use std::sync::Arc;
 use utoipa::OpenApi;
 

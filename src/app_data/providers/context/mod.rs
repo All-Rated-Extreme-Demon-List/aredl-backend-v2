@@ -11,7 +11,7 @@ use crate::{app_data::db::DbAppState, providers::context::backend_oauth::OAuthPr
 #[cfg(test)]
 pub(crate) use backend_oauth::decrypt_db_token_value;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ProviderContext {
     pub http: reqwest::Client,
     pub db: Option<Arc<DbAppState>>,

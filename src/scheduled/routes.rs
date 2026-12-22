@@ -11,7 +11,7 @@ use crate::{
         sync_patreon_plus::{self, PatreonPlusSyncResult},
     },
 };
-use actix_web::{post, web, HttpResponse};
+use actix_web::{HttpResponse, post, web};
 use serde::Deserialize;
 use std::sync::Arc;
 use tokio::sync::broadcast;

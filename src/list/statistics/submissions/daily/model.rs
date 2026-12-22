@@ -1,8 +1,8 @@
 use crate::app_data::db::DbConnection;
 use crate::auth::Authenticated;
+use crate::list::List;
 use crate::list::levels::ExtendedBaseLevel;
 use crate::list::statistics::submissions::daily::routes::LeaderboardQuery;
-use crate::list::List;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::roles::ReviewerVisibility;
 use crate::{
