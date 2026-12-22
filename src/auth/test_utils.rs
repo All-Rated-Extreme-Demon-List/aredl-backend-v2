@@ -19,8 +19,10 @@ pub(crate) fn init_test_auth_state() -> Arc<AuthAppState> {
     const TEST_JWT_SECRET: &[u8] = b"test jwt signing key";
 
     Arc::new(AuthAppState {
-        jwt_encoding_key: EncodingKey::from_secret(TEST_JWT_SECRET),
-        jwt_decoding_key: DecodingKey::from_secret(TEST_JWT_SECRET),
+        jwt_encoding_key: EncodingKey::from_secret(TEST_JWT_SECRET)
+            .expect("Failed to initialize test JWT encoding key"),
+        jwt_decoding_key: DecodingKey::from_secret(TEST_JWT_SECRET)
+            .expect("Failed to initialize test JWT decoding key"),
         oauth_callback_allowed_domains: Ok("example.com".to_owned()),
         oauth_callback_allow_localhost: true,
     })
