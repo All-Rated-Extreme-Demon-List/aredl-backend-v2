@@ -1,11 +1,12 @@
 # For documentation on how to configure this file,
 # see https://diesel.rs/guides/configuring-diesel-cli
 
-[print_schema.public]
+[print_schema]
 file = "src/schema/generated.rs"
 schema = "public"
 custom_type_derives = ["diesel::query_builder::QueryId"]
 patch_file = "src/schema/overrides.patch"
+filter = { except_tables = ["^pg_stat_statements(_info)?$"] }
 include_views = true
 experimental_infer_nullable_for_views = true
 
