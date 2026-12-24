@@ -124,13 +124,12 @@ pub async fn refresh_gddl(db: Arc<DbAppState>, list: List, id: Uuid) -> Result<(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct GDDLResponse {
-    #[serde(rename = "Rating")]
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     rating: Option<f64>,
-    #[serde(rename = "DefaultRating")]
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     default_rating: Option<f64>,
-    #[serde(rename = "TwoPlayerRating")]
-    two_player_rating: Option<f64>,
 }
 
 #[derive(AsChangeset, Identifiable)]
@@ -150,14 +149,13 @@ struct NlwTierUpdate {
     nlw_tier: Option<String>,
 }
 
-async fn update_gddl_data(
-    db: Arc<DbAppState>,
-    id: Uuid,
-    list: List,
+pub async fn fetch_gddl_rating(
+    base_url: &str,
     level_id: i32,
     two_player: bool,
-) -> Result<(), ApiError> {
-    let url = format!("https://gdladder.com/api/levels/{level_id}");
+) -> Result<Option<f64>, ApiError> {
+    let level_path = if two_player { "_2p" } else { "" };
+    let url = format!("{base_url}/api/levels/{level_id}{level_path}");
 
     let client = create_client().map_err(|e| {
         ApiError::InternalServerError(format!("Failed to build HTTP client: {e:?}").as_str())
@@ -176,11 +174,17 @@ async fn update_gddl_data(
         .await
         .map_err(|e| ApiError::BadGateway(format!("Failed to request gddl: {e:?}")))?;
 
-    let rating = match (two_player, data.two_player_rating, data.rating) {
-        (true, Some(two_player_rating), _) => Some(two_player_rating),
-        (false, _, Some(rating)) => Some(rating),
-        (_, _, _) => data.default_rating,
-    };
+    Ok(data.rating.or(data.default_rating))
+}
+
+async fn update_gddl_data(
+    db: Arc<DbAppState>,
+    id: Uuid,
+    list: List,
+    level_id: i32,
+    two_player: bool,
+) -> Result<(), ApiError> {
+    let rating = fetch_gddl_rating("https://gdladder.com", level_id, two_player).await?;
 
     db.transaction(move |conn| {
         diesel::update(levels::table)
