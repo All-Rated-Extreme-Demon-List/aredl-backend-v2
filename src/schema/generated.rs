@@ -876,6 +876,15 @@ pub mod public {
     }
 
     diesel::table! {
+        submission_claim_settings (list_id) {
+            list_id -> Int2,
+            id -> Uuid,
+            full_queue_percentage -> Int2,
+            priority_percentage -> Int2,
+        }
+    }
+
+    diesel::table! {
         submission_daily_level_stats (list_id, day, level_id) {
             list_id -> Int2,
             day -> Date,
@@ -1138,6 +1147,7 @@ pub mod public {
     diesel::joinable!(role_permissions -> permissions (permission));
     diesel::joinable!(role_permissions -> roles (role_id));
     diesel::joinable!(shifts -> users (user_id));
+    diesel::joinable!(submission_claim_settings -> lists (list_id));
     diesel::joinable!(submission_daily_level_stats -> lists (list_id));
     diesel::joinable!(submission_daily_reviewer_stats -> lists (list_id));
     diesel::joinable!(submission_daily_reviewer_stats -> users (reviewer_id));
@@ -1200,6 +1210,7 @@ pub mod public {
         role_permissions_full,
         roles,
         shifts,
+        submission_claim_settings,
         submission_daily_level_stats,
         submission_daily_reviewer_stats,
         submission_daily_total_stats,

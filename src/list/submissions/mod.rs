@@ -1,3 +1,4 @@
+mod claim_settings;
 mod history;
 mod model;
 pub mod patch;

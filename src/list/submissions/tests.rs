@@ -1055,6 +1055,106 @@ async fn claim_submission_raw_claim_reviewer_can_claim_raw_submission() {
 }
 
 #[actix_web::test]
+async fn claim_settings() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (reviewer, _) = create_test_full_reviewer(&db).await;
+    let (admin, _) = create_test_user(&db, Some(Permission::SubmissionStatusManage)).await;
+    let (submitter, _) = create_test_user(&db, None).await;
+    let token = create_test_token(reviewer, &auth.jwt_encoding_key).unwrap();
+    let admin_token = create_test_token(admin, &auth.jwt_encoding_key).unwrap();
+    let (raw, short) = create_regular_queue_order_test_submissions(&db, submitter).await;
+    set_test_submission_raw_url(&db, short, None);
+    let (priority_raw, priority_short) =
+        create_priority_queue_order_test_submissions(&db, submitter).await;
+    set_test_submission_raw_url(&db, priority_short, None);
+
+    let req = test::TestRequest::get()
+        .uri("/classic/submissions/claim/settings")
+        .insert_header(("Authorization", format!("Bearer {admin_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(
+        body,
+        json!({"full_queue_percentage": 100, "priority_percentage": 100})
+    );
+
+    let settings = json!({"full_queue_percentage": 0, "priority_percentage": 0});
+    let req = test::TestRequest::put()
+        .uri("/classic/submissions/claim/settings")
+        .insert_header(("Authorization", format!("Bearer {admin_token}")))
+        .set_json(&settings)
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(body, settings);
+
+    let req = test::TestRequest::put()
+        .uri("/classic/submissions/claim/settings")
+        .insert_header(("Authorization", format!("Bearer {admin_token}")))
+        .set_json(json!({"full_queue_percentage": 101, "priority_percentage": 0}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_error_response!(
+        resp,
+        StatusCode::BAD_REQUEST,
+        Some("Claim percentages must be between 0 and 100")
+    );
+
+    let req = test::TestRequest::put()
+        .uri("/classic/submissions/claim/settings")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .set_json(&settings)
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_error_response!(
+        resp,
+        StatusCode::FORBIDDEN,
+        Some(
+            "You do not have the required permission (submission_status_manage) to access this endpoint"
+        )
+    );
+
+    let req = test::TestRequest::post()
+        .uri("/classic/submissions/claim")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: SubmissionResolved = read_body_json(resp).await;
+    assert_eq!(body.id, short);
+
+    let req = test::TestRequest::post()
+        .uri("/classic/submissions/claim")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: SubmissionResolved = read_body_json(resp).await;
+    assert_eq!(body.id, raw);
+
+    let req = test::TestRequest::post()
+        .uri("/classic/submissions/claim")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: SubmissionResolved = read_body_json(resp).await;
+    assert_eq!(body.id, priority_short);
+
+    let req = test::TestRequest::post()
+        .uri("/classic/submissions/claim")
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: SubmissionResolved = read_body_json(resp).await;
+    assert_eq!(body.id, priority_raw);
+}
+
+#[actix_web::test]
 async fn patch_submission_without_raw_footage_permission_cannot_edit_unclaimed_raw_submission() {
     let (app, db, auth, _) = init_test_app().await;
     let (reviewer, _) = create_test_user(&db, Some(Permission::SubmissionReview)).await;

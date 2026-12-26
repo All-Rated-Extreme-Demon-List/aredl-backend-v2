@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::claim_settings::ClaimSettings;
+
 use diesel::prelude::*;
 #[derive(Debug, Serialize, Deserialize, ToSchema, DbEnum, Clone, PartialEq, Default)]
 #[ExistingTypePath = "crate::schema::sql_types::SubmissionStatus"]
@@ -190,28 +192,16 @@ impl Submission {
     // filters for submissions that can be claimed by the current reviewer
     fn claimable_filter(
         reviewer_id: Uuid,
-        can_claim_raw_footage: bool,
+        use_full_queue: bool,
         priority: bool,
     ) -> SubmissionFilter {
-        let base = submissions::submitted_by
-            // prevent reviewers from claiming their own submissions
-            .ne(reviewer_id)
-            .and(submissions::priority.eq(priority));
-
-        if can_claim_raw_footage {
-            Box::new(
-                base.and(
-                    submissions::status
-                        .eq(SubmissionStatus::Pending)
-                        .or(submissions::status.eq(SubmissionStatus::UnderReview)),
-                ),
-            )
-        } else {
-            Box::new(
-                base.and(submissions::status.eq(SubmissionStatus::Pending))
-                    .and(submissions::raw_url.is_null()),
-            )
-        }
+        Box::new(
+            submissions::submitted_by
+                // prevent reviewers from claiming their own submissions
+                .ne(reviewer_id)
+                .and(submissions::priority.eq(priority))
+                .and(Self::queue_filter(use_full_queue)),
+        )
     }
 
     // Picks the next submission (if any) in the queue/prio queue, depending on the reviewer's permissions
@@ -219,14 +209,14 @@ impl Submission {
         conn: &mut DbConnection,
         list: List,
         reviewer_id: Uuid,
-        can_claim_raw_footage: bool,
+        use_full_queue: bool,
         priority: bool,
     ) -> Result<Option<Uuid>, ApiError> {
         let query = submissions::table
             .filter(submissions::list_id.eq(list))
             .filter(Self::claimable_filter(
                 reviewer_id,
-                can_claim_raw_footage,
+                use_full_queue,
                 priority,
             ))
             .for_update()
@@ -252,8 +242,8 @@ impl Submission {
         Ok(next_id)
     }
 
-    // Picks and claims the next submission in the prio queue, or if empty, the main queue.
-    pub fn claim_highest_priority(
+    // Picks and claims the next submission in the queue based on claim settings.
+    pub fn claim_next(
         conn: &mut DbConnection,
         list: List,
         authenticated: &Authenticated,
@@ -262,25 +252,36 @@ impl Submission {
             let can_claim_raw_footage =
                 authenticated.has_permission(conn, Permission::SubmissionEditWithRawFootage)?;
 
-            let preferred_id = Self::find_next_claimable_id(
-                conn,
-                list,
-                authenticated.user_id,
-                can_claim_raw_footage,
-                true,
-            )?;
+            let claim_settings = ClaimSettings::get(conn, list)?;
+            let use_full_queue = can_claim_raw_footage
+                && rand::random_range(0..100) < claim_settings.full_queue_percentage;
+            let priority = rand::random_range(0..100) < claim_settings.priority_percentage;
 
-            let next_id = if let Some(id) = preferred_id {
-                id
-            } else if let Some(id) = Self::find_next_claimable_id(
-                conn,
-                list,
-                authenticated.user_id,
-                can_claim_raw_footage,
-                false,
-            )? {
-                id
-            } else {
+            let mut next_id = None;
+            for priority in [priority, !priority] {
+                next_id = Self::find_next_claimable_id(
+                    conn,
+                    list,
+                    authenticated.user_id,
+                    use_full_queue,
+                    priority,
+                )?;
+
+                // if picking in the non-raw queue and it's empty, try again in the raw one if possible
+                if next_id.is_none() && can_claim_raw_footage && !use_full_queue {
+                    next_id = Self::find_next_claimable_id(
+                        conn,
+                        list,
+                        authenticated.user_id,
+                        true,
+                        priority,
+                    )?;
+                }
+                if next_id.is_some() {
+                    break;
+                }
+            }
+            let Some(next_id) = next_id else {
                 return Ok(None);
             };
 

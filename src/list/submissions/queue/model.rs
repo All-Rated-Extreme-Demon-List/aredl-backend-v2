@@ -39,7 +39,7 @@ impl Submission {
     // filters out all submissions that are not in the queue
     // full queue includes submissions with raw and UR ones
     // otherwise uses the "shadow" queue with only non raw pendings
-    fn queue_filter(use_full_queue: bool) -> SubmissionFilter {
+    pub fn queue_filter(use_full_queue: bool) -> SubmissionFilter {
         if use_full_queue {
             Box::new(
                 submissions::status

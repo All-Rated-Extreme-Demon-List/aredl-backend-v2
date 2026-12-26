@@ -18,14 +18,14 @@ use crate::{
     page_helper::{PageQuery, Paginated},
     providers::ProvidersAppState,
 };
-use actix_web::{HttpResponse, delete, get, patch, post, web};
+use actix_web::{HttpResponse, delete, get, patch, post, put, web};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use super::{history, queue};
+use super::{claim_settings::ClaimSettings, history, queue};
 
 #[utoipa::path(
     get,
@@ -316,7 +316,7 @@ async fn patch(
 #[utoipa::path(
     post,
     summary = "[Staff]Claim a submission",
-    description = "Claim the next submission to be checked. Alternates between priority and non-priority submissions when possible.",
+    description = "Claim the oldest eligible submission from a queue selected using the configured percentages. Reviewers without raw footage permission use the short queue. If the selected queue is empty, the full queue is tried when permitted, followed by the opposite priority category.",
     tag = "List - Submissions",
     params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
     responses(
@@ -332,13 +332,60 @@ async fn claim(
     authenticated: Authenticated,
 ) -> Result<HttpResponse, ApiError> {
     let claimed = db
-        .run(move |conn| Submission::claim_highest_priority(conn, *list, &authenticated))
+        .run(move |conn| Submission::claim_next(conn, *list, &authenticated))
         .await?;
 
     Ok(match claimed {
         Some(item) => HttpResponse::Ok().json(item),
         None => HttpResponse::NoContent().finish(),
     })
+}
+
+#[utoipa::path(
+    get,
+    summary = "[Staff]Get submission claim settings",
+    tag = "List - Submissions",
+    params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
+    responses((status = 200, body = ClaimSettings)),
+    security(("bearer_token" = ["SubmissionStatusManage"])),
+)]
+#[get(
+    "/claim/settings",
+    wrap = "UserAuth::require(Permission::SubmissionStatusManage)"
+)]
+async fn get_claim_settings(
+    list: web::Path<List>,
+    db: web::Data<Arc<DbAppState>>,
+) -> Result<HttpResponse, ApiError> {
+    let settings = db.run(move |conn| ClaimSettings::get(conn, *list)).await?;
+    Ok(HttpResponse::Ok().json(settings))
+}
+
+#[utoipa::path(
+    put,
+    summary = "[Staff]Update submission claim settings",
+    tag = "List - Submissions",
+    params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
+    request_body = ClaimSettings,
+    responses((status = 200, body = ClaimSettings), (status = 400, body = ErrorResponse)),
+    security(("bearer_token" = ["SubmissionStatusManage"])),
+)]
+#[put(
+    "/claim/settings",
+    wrap = "UserAuth::require(Permission::SubmissionStatusManage)"
+)]
+async fn update_claim_settings(
+    list: web::Path<List>,
+    db: web::Data<Arc<DbAppState>>,
+    authenticated: Authenticated,
+    settings: web::Json<ClaimSettings>,
+) -> Result<HttpResponse, ApiError> {
+    let settings = db
+        .transaction(move |conn| {
+            ClaimSettings::update(conn, *list, authenticated.user_id, &settings)
+        })
+        .await?;
+    Ok(HttpResponse::Ok().json(settings))
 }
 
 #[utoipa::path(
@@ -382,6 +429,7 @@ async fn delete(
             Submission,
             SubmissionPage,
             SubmissionResolved,
+            ClaimSettings,
             SubmissionStatus,
             Record,
             SubmissionPatchMod,
@@ -399,6 +447,8 @@ async fn delete(
         find_video_duplicates,
         find_me,
         claim,
+        get_claim_settings,
+        update_claim_settings,
         create,
         patch,
         delete,
@@ -409,6 +459,8 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
     config.service(
         web::scope("/submissions")
             .service(claim)
+            .service(get_claim_settings)
+            .service(update_claim_settings)
             .service(find_me)
             .configure(status::init_routes)
             .configure(history::init_routes)
