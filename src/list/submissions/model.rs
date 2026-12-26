@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::claim_settings::ClaimSettings;
+use super::settings::SubmissionSettings;
 
 use diesel::prelude::*;
 #[derive(Debug, Serialize, Deserialize, ToSchema, DbEnum, Clone, PartialEq, Default)]
@@ -252,7 +252,7 @@ impl Submission {
             let can_claim_raw_footage =
                 authenticated.has_permission(conn, Permission::SubmissionEditWithRawFootage)?;
 
-            let claim_settings = ClaimSettings::get(conn, list)?;
+            let claim_settings = SubmissionSettings::get(conn, list)?;
             let use_full_queue = can_claim_raw_footage
                 && rand::random_range(0..100) < claim_settings.full_queue_percentage;
             let priority = rand::random_range(0..100) < claim_settings.priority_percentage;

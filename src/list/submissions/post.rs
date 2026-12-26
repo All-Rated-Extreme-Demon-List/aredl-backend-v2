@@ -6,7 +6,7 @@ use crate::{
     auth::{Authenticated, Permission},
     error_handler::ApiError,
     list::levels::LevelStatus,
-    list::submissions::{Submission, SubmissionStatus, status::SubmissionsEnabled},
+    list::submissions::{Submission, SubmissionStatus, settings::SubmissionSettings},
     providers::ProvidersAppState,
     schema::{levels, submissions},
 };
@@ -221,7 +221,7 @@ impl Submission {
                 SubmissionInsert::from_mod(connection, list, submission_body, authenticated)?;
 
             if authenticated.user_id == inserted_submission.submitted_by
-                && !(SubmissionsEnabled::is_enabled(connection, list)?)
+                && !(SubmissionSettings::is_enabled(connection, list)?)
             {
                 return Err(ApiError::Forbidden("Submissions are currently disabled"));
             }

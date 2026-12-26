@@ -4,7 +4,11 @@ use {
         app_data::db::DbAppState,
         list::{
             levels::test_utils::create_test_level,
-            submissions::{Submission, SubmissionStatus, history::SubmissionHistory},
+            submissions::{
+                Submission, SubmissionStatus,
+                history::SubmissionHistory,
+                settings::{SubmissionSettings, SubmissionSettingsUpdate},
+            },
         },
         schema::{submission_history, submissions},
         users::test_utils::create_test_user,
@@ -354,4 +358,18 @@ pub async fn create_two_test_submissions_with_different_timestamps(
         .unwrap();
 
     (older_id, newer_id)
+}
+
+#[cfg(test)]
+pub fn disable_test_submissions(db: &DbAppState, user_id: Uuid) {
+    SubmissionSettings::update(
+        &mut db.connection().unwrap(),
+        crate::list::List::Classic,
+        user_id,
+        &SubmissionSettingsUpdate {
+            enabled: Some(false),
+            ..Default::default()
+        },
+    )
+    .expect("Failed to disable submissions");
 }

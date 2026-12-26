@@ -1,4 +1,3 @@
-mod claim_settings;
 mod history;
 mod model;
 pub mod patch;
@@ -6,7 +5,7 @@ pub mod post;
 mod queue;
 pub mod resolved;
 mod routes;
-mod status;
+mod settings;
 mod sync;
 
 #[cfg(test)]

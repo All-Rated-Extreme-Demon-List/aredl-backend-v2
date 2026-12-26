@@ -5,7 +5,7 @@ use crate::{
     auth::{Authenticated, Permission},
     error_handler::ApiError,
     list::levels::LevelStatus,
-    list::submissions::{Submission, SubmissionStatus, status::SubmissionsEnabled},
+    list::submissions::{Submission, SubmissionStatus, settings::SubmissionSettings},
     notifications::WebsocketNotification,
     providers::ProvidersAppState,
     schema::{levels, shifts, submissions, users},
@@ -246,7 +246,7 @@ impl SubmissionPatchUser {
             SubmissionStatus::Pending | SubmissionStatus::Denied | SubmissionStatus::Accepted => {}
         }
 
-        if !SubmissionsEnabled::is_enabled(conn, list)?
+        if !SubmissionSettings::is_enabled(conn, list)?
             && old_submission.status != SubmissionStatus::Pending
         {
             return Err(ApiError::BadRequest(

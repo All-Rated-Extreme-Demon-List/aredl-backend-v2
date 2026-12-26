@@ -1,8 +1,9 @@
-use crate::list::List;
+﻿use crate::list::List;
 use crate::list::submissions::sync;
 use crate::{
     app_data::db::DbAppState,
     auth::{Authenticated, Permission, UserAuth},
+    cache_control::CacheController,
     error_handler::{ApiError, ErrorResponse},
     list::{
         records::Record,
@@ -11,21 +12,23 @@ use crate::{
             patch::{SubmissionPatchMod, SubmissionPatchUser},
             post::{SubmissionInsert, SubmissionPostMod},
             resolved::{ResolvedSubmissionPage, SubmissionQueryOptions, SubmissionsSortField},
-            status,
         },
     },
     notifications::WebsocketNotification,
     page_helper::{PageQuery, Paginated},
     providers::ProvidersAppState,
 };
-use actix_web::{HttpResponse, delete, get, patch, post, put, web};
+use actix_web::{HttpResponse, delete, get, patch, post, web};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing_actix_web::RootSpan;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use super::{claim_settings::ClaimSettings, history, queue};
+use super::{
+    history, queue,
+    settings::{SubmissionSettings, SubmissionSettingsResolved, SubmissionSettingsUpdate},
+};
 
 #[utoipa::path(
     get,
@@ -343,47 +346,70 @@ async fn claim(
 
 #[utoipa::path(
     get,
-    summary = "[Staff]Get submission claim settings",
+    summary = "Get submission status",
+    description = "Get the current status of submissions.",
     tag = "List - Submissions",
     params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
-    responses((status = 200, body = ClaimSettings)),
-    security(("bearer_token" = ["SubmissionStatusManage"])),
+    responses(
+        (status = 200, body = bool, content_type = "application/json"),
+    ),
 )]
-#[get(
-    "/claim/settings",
-    wrap = "UserAuth::require(Permission::SubmissionStatusManage)"
-)]
-async fn get_claim_settings(
+#[get("/status", wrap = "CacheController::public_with_max_age(60)")]
+async fn get_status(
     list: web::Path<List>,
     db: web::Data<Arc<DbAppState>>,
 ) -> Result<HttpResponse, ApiError> {
-    let settings = db.run(move |conn| ClaimSettings::get(conn, *list)).await?;
+    let res = db
+        .run(move |conn| SubmissionSettings::is_enabled(conn, *list))
+        .await?;
+    Ok(HttpResponse::Ok().json(res))
+}
+
+#[utoipa::path(
+    get,
+    summary = "[Staff]Get submission settings",
+    tag = "List - Submissions",
+    params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
+    responses((status = 200, body = SubmissionSettingsResolved)),
+    security(("bearer_token" = ["SubmissionStatusManage"])),
+)]
+#[actix_web::routes]
+#[get(
+    "/settings",
+    wrap = "UserAuth::require(Permission::SubmissionStatusManage)"
+)]
+async fn get_settings(
+    list: web::Path<List>,
+    db: web::Data<Arc<DbAppState>>,
+) -> Result<HttpResponse, ApiError> {
+    let settings = db
+        .run(move |conn| SubmissionSettingsResolved::get(conn, *list))
+        .await?;
     Ok(HttpResponse::Ok().json(settings))
 }
 
 #[utoipa::path(
     put,
-    summary = "[Staff]Update submission claim settings",
+    summary = "[Staff]Update submission settings",
     tag = "List - Submissions",
     params(("list" = List, Path, description = "The selected list (classic / aredl or platformer / arepl)")),
-    request_body = ClaimSettings,
-    responses((status = 200, body = ClaimSettings), (status = 400, body = ErrorResponse)),
+    request_body = SubmissionSettingsUpdate,
+    responses((status = 200, body = SubmissionSettingsResolved), (status = 400, body = ErrorResponse)),
     security(("bearer_token" = ["SubmissionStatusManage"])),
 )]
+#[actix_web::routes]
 #[put(
-    "/claim/settings",
+    "/settings",
     wrap = "UserAuth::require(Permission::SubmissionStatusManage)"
 )]
-async fn update_claim_settings(
+async fn update_settings(
     list: web::Path<List>,
     db: web::Data<Arc<DbAppState>>,
     authenticated: Authenticated,
-    settings: web::Json<ClaimSettings>,
+    settings: web::Json<SubmissionSettingsUpdate>,
 ) -> Result<HttpResponse, ApiError> {
     let settings = db
-        .transaction(move |conn| {
-            ClaimSettings::update(conn, *list, authenticated.user_id, &settings)
-        })
+        .run(move |conn| SubmissionSettings::update(conn, *list, authenticated.user_id, &settings))
         .await?;
     Ok(HttpResponse::Ok().json(settings))
 }
@@ -421,7 +447,6 @@ async fn delete(
     nest(
         (path = "/", api=history::ApiDoc),
         (path = "/", api=queue::ApiDoc),
-        (path = "/status", api=status::ApiDoc),
         (path = "/sync", api=sync::ApiDoc)
     ),
     components(
@@ -429,7 +454,8 @@ async fn delete(
             Submission,
             SubmissionPage,
             SubmissionResolved,
-            ClaimSettings,
+            SubmissionSettingsResolved,
+            SubmissionSettingsUpdate,
             SubmissionStatus,
             Record,
             SubmissionPatchMod,
@@ -447,8 +473,9 @@ async fn delete(
         find_video_duplicates,
         find_me,
         claim,
-        get_claim_settings,
-        update_claim_settings,
+        get_status,
+        get_settings,
+        update_settings,
         create,
         patch,
         delete,
@@ -459,10 +486,10 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
     config.service(
         web::scope("/submissions")
             .service(claim)
-            .service(get_claim_settings)
-            .service(update_claim_settings)
+            .service(get_settings)
+            .service(update_settings)
             .service(find_me)
-            .configure(status::init_routes)
+            .service(get_status)
             .configure(history::init_routes)
             .configure(queue::init_routes)
             .configure(sync::init_routes)

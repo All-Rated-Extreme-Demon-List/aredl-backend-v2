@@ -16,16 +16,15 @@ use {
             },
             submissions::{
                 SubmissionResolved, SubmissionStatus,
-                status::SubmissionsEnabled,
                 test_utils::{
                     create_priority_queue_order_test_submissions,
                     create_regular_queue_order_test_submissions, create_test_submission,
-                    create_two_test_submissions_with_different_timestamps, get_test_submission,
-                    get_test_submission_optional, latest_test_submission_history,
-                    set_test_submission_raw_url, set_test_submission_raw_url_status_and_reviewer,
-                    set_test_submission_reviewer, set_test_submission_reviewer_with_private_notes,
-                    set_test_submission_status, set_test_submission_video_url,
-                    set_test_submissions_raw_url,
+                    create_two_test_submissions_with_different_timestamps,
+                    disable_test_submissions, get_test_submission, get_test_submission_optional,
+                    latest_test_submission_history, set_test_submission_raw_url,
+                    set_test_submission_raw_url_status_and_reviewer, set_test_submission_reviewer,
+                    set_test_submission_reviewer_with_private_notes, set_test_submission_status,
+                    set_test_submission_video_url, set_test_submissions_raw_url,
                 },
             },
         },
@@ -1058,7 +1057,7 @@ async fn claim_submission_raw_claim_reviewer_can_claim_raw_submission() {
 async fn claim_settings() {
     let (app, db, auth, _) = init_test_app().await;
     let (reviewer, _) = create_test_full_reviewer(&db).await;
-    let (admin, _) = create_test_user(&db, Some(Permission::SubmissionStatusManage)).await;
+    let (admin, admin_name) = create_test_user(&db, Some(Permission::SubmissionStatusManage)).await;
     let (submitter, _) = create_test_user(&db, None).await;
     let token = create_test_token(reviewer, &auth.jwt_encoding_key).unwrap();
     let admin_token = create_test_token(admin, &auth.jwt_encoding_key).unwrap();
@@ -1069,7 +1068,7 @@ async fn claim_settings() {
     set_test_submission_raw_url(&db, priority_short, None);
 
     let req = test::TestRequest::get()
-        .uri("/classic/submissions/claim/settings")
+        .uri("/classic/submissions/settings")
         .insert_header(("Authorization", format!("Bearer {admin_token}")))
         .to_request();
     let resp = test::call_service(&app, req).await;
@@ -1077,22 +1076,64 @@ async fn claim_settings() {
     let body: serde_json::Value = read_body_json(resp).await;
     assert_eq!(
         body,
-        json!({"full_queue_percentage": 100, "priority_percentage": 100})
+        json!({"enabled": true, "full_queue_percentage": 100, "priority_percentage": 100, "updated_by": null})
     );
 
-    let settings = json!({"full_queue_percentage": 0, "priority_percentage": 0});
+    let settings = json!({"enabled": false, "full_queue_percentage": 0, "priority_percentage": 0});
     let req = test::TestRequest::put()
-        .uri("/classic/submissions/claim/settings")
+        .uri("/classic/submissions/settings")
         .insert_header(("Authorization", format!("Bearer {admin_token}")))
         .set_json(&settings)
         .to_request();
     let resp = test::call_service(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body: serde_json::Value = read_body_json(resp).await;
-    assert_eq!(body, settings);
+    assert_eq!(
+        body,
+        json!({"enabled": false, "full_queue_percentage": 0, "priority_percentage": 0, "updated_by": {"id": admin, "username": admin_name, "global_name": admin_name}})
+    );
+
+    let req = test::TestRequest::get()
+        .uri("/classic/submissions/status/")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let enabled: bool = read_body_json(resp).await;
+    assert!(!enabled);
+
+    let (other_admin, other_admin_name) =
+        create_test_user(&db, Some(Permission::SubmissionStatusManage)).await;
+    let other_admin_token = create_test_token(other_admin, &auth.jwt_encoding_key).unwrap();
+    let req = test::TestRequest::put()
+        .uri("/classic/submissions/settings")
+        .insert_header(("Authorization", format!("Bearer {other_admin_token}")))
+        .set_json(json!({"enabled": true}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let req = test::TestRequest::get()
+        .uri("/classic/submissions/status/")
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let enabled: bool = read_body_json(resp).await;
+    assert!(enabled);
+
+    let req = test::TestRequest::get()
+        .uri("/classic/submissions/settings")
+        .insert_header(("Authorization", format!("Bearer {admin_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(
+        body,
+        json!({"enabled": true, "full_queue_percentage": 0, "priority_percentage": 0, "updated_by": {"id": other_admin, "username": other_admin_name, "global_name": other_admin_name}})
+    );
 
     let req = test::TestRequest::put()
-        .uri("/classic/submissions/claim/settings")
+        .uri("/classic/submissions/settings")
         .insert_header(("Authorization", format!("Bearer {admin_token}")))
         .set_json(json!({"full_queue_percentage": 101, "priority_percentage": 0}))
         .to_request();
@@ -1104,7 +1145,7 @@ async fn claim_settings() {
     );
 
     let req = test::TestRequest::put()
-        .uri("/classic/submissions/claim/settings")
+        .uri("/classic/submissions/settings")
         .insert_header(("Authorization", format!("Bearer {token}")))
         .set_json(&settings)
         .to_request();
@@ -1445,12 +1486,7 @@ async fn patch_resubmission_closed() {
 
     set_test_submission_status(&db, submission, SubmissionStatus::Accepted);
 
-    SubmissionsEnabled::disable(
-        &mut db.connection().unwrap(),
-        crate::list::List::Classic,
-        user,
-    )
-    .unwrap();
+    disable_test_submissions(&db, user);
 
     let req = test::TestRequest::patch()
         .uri(&format!("/classic/submissions/{submission}"))
@@ -1653,12 +1689,7 @@ async fn post_submission_closed() {
         "mobile": false
     });
 
-    SubmissionsEnabled::disable(
-        &mut db.connection().unwrap(),
-        crate::list::List::Classic,
-        user,
-    )
-    .unwrap();
+    disable_test_submissions(&db, user);
 
     let req = test::TestRequest::post()
         .uri("/classic/submissions")
