@@ -130,15 +130,19 @@ impl AvatarRefresher {
             })
             .await?;
 
-        // only fetch if not rate limited
         let mut next_request_at = self.next_request_at.lock().await;
-        let now = Instant::now();
-        if *next_request_at > now {
-            return Err(RefreshError::RateLimited(
-                next_request_at.saturating_duration_since(now),
-            ));
+        let delay = next_request_at.saturating_duration_since(Instant::now());
+        // await for short delays (most likely because an avatar refresh job is ongoing) but error on longer ones (most likely actual discord rate limits)
+        if delay > DEFAULT_DELAY {
+            tracing::info!(
+                rate_limit_origin = "local",
+                retry_after_seconds = delay.as_secs_f64(),
+                "Waiting for discord rate limit"
+            );
+            return Err(RefreshError::RateLimited(delay));
         }
-        *next_request_at = now + DEFAULT_DELAY;
+        tokio::time::sleep_until(*next_request_at).await;
+        *next_request_at = Instant::now() + DEFAULT_DELAY;
 
         // get discord user
         let response = self
@@ -169,6 +173,12 @@ impl AvatarRefresher {
             *next_request_at = Instant::now()
                 .checked_add(delay_until_next)
                 .unwrap_or_else(|| Instant::now() + DEFAULT_DELAY);
+            tracing::warn!(
+                rate_limit_origin = "discord",
+                retry_after_seconds = delay_until_next.as_secs_f64(),
+                global = body.as_ref().and_then(|body| body.get("global")?.as_bool()),
+                "Discord rate limited for avatar refresh"
+            );
             return Err(RefreshError::RateLimited(delay_until_next));
         }
         *next_request_at = Instant::now()

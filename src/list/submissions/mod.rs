@@ -5,7 +5,7 @@ pub mod post;
 mod queue;
 pub mod resolved;
 mod routes;
-mod status;
+mod settings;
 mod sync;
 
 #[cfg(test)]

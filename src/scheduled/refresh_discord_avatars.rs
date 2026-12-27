@@ -6,11 +6,13 @@ use crate::users::avatar::{AvatarRefresher, RefreshError};
 use chrono::Utc;
 use diesel::prelude::*;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::task;
 use uuid::Uuid;
 
 const BATCH_LIMIT: i64 = 200;
 const STALE_AFTER_DAYS: i64 = 14;
+const BACKGROUND_REFRESH_DELAY: u64 = 15;
 
 pub async fn start_discord_avatars_refresher(
     db: Arc<DbAppState>,
@@ -42,14 +44,12 @@ pub async fn start_discord_avatars_refresher(
                 Ok(user_ids) => {
                     tracing::info!("Found {} users to refresh", user_ids.len());
                     for user_id in user_ids {
+                        tokio::time::sleep(Duration::from_secs(BACKGROUND_REFRESH_DELAY)).await;
                         loop {
                             refresher.wait_until_next().await;
                             match refresher.refresh_user(db.clone(), user_id).await {
                                 Ok(_) => break,
                                 Err(RefreshError::RateLimited(delay)) => {
-                                    tracing::warn!(
-                                        "Discord avatar refresh rate limited for {delay:?}"
-                                    );
                                     tokio::time::sleep(delay).await;
                                 }
                                 Err(error) => {

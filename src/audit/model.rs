@@ -38,6 +38,7 @@ pub enum AuditEntityType {
     Permission,
     Bounty,
     SubmissionStatus,
+    SubmissionSettings,
     Clan,
     ClanMember,
     Shift,

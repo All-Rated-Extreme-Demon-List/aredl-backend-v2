@@ -1,8 +1,8 @@
 #[cfg(test)]
 use {
     super::{
-        data_cleaner, sync_patreon_plus::apply_patreon_plus_sync,
-        test_utils::get_matview_refresh_time,
+        data_cleaner, refresh_level_data::fetch_gddl_rating,
+        sync_patreon_plus::apply_patreon_plus_sync, test_utils::get_matview_refresh_time,
     },
     crate::{
         auth::{
@@ -31,8 +31,77 @@ use {
         },
     },
     actix_web::{http::StatusCode, test},
+    httpmock::prelude::*,
+    serde_json::json,
     std::collections::HashSet,
 };
+
+#[actix_web::test]
+async fn gddl_refresh_fetches_rating_for_requested_mode() {
+    let server = MockServer::start_async().await;
+    let base_url = server.base_url();
+    for (level_id, two_player, path, body, expected) in [
+        (
+            62_556_400,
+            false,
+            "/api/levels/62556400",
+            json!({"mode": "solo", "rating": 36.0, "defaultRating": 36.0}),
+            Some(36.0),
+        ),
+        (
+            62_556_400,
+            true,
+            "/api/levels/62556400_2p",
+            json!({"mode": "two_player", "rating": 23.0, "defaultRating": 36.0}),
+            Some(23.0),
+        ),
+        (
+            12345,
+            false,
+            "/api/levels/12345",
+            json!({"mode": "solo", "rating": null, "defaultRating": 21.0}),
+            Some(21.0),
+        ),
+        (
+            12346,
+            false,
+            "/api/levels/12346",
+            json!({"mode": "solo", "rating": null, "defaultRating": null}),
+            None,
+        ),
+    ] {
+        let mock = server
+            .mock_async(|when, then| {
+                when.method(GET).path(path);
+                then.status(200).json_body(body);
+            })
+            .await;
+
+        let rating = fetch_gddl_rating(&base_url, level_id, two_player)
+            .await
+            .expect("Failed to fetch GDDL rating");
+        assert_eq!(rating, expected);
+        mock.assert_calls_async(1).await;
+    }
+}
+
+#[actix_web::test]
+async fn gddl_refresh_rejects_missing_rating_fields() {
+    let server = MockServer::start_async().await;
+    let mock = server
+        .mock_async(|when, then| {
+            when.method(GET).path("/api/levels/12345");
+            then.status(200)
+                .json_body(json!({"Rating": 26.0, "DefaultRating": null}));
+        })
+        .await;
+
+    let error = fetch_gddl_rating(&server.base_url(), 12345, false)
+        .await
+        .expect_err("Missing rating fields should fail deserialization");
+    assert_eq!(error.error_status_code, StatusCode::BAD_GATEWAY.as_u16());
+    mock.assert_calls_async(1).await;
+}
 
 #[actix_web::test]
 async fn cleanup_expires_bans_and_restores_preference() {

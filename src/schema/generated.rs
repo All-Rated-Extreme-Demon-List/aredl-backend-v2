@@ -138,6 +138,8 @@ pub mod public {
             LevelTag,
             #[diesel(rename = "UserBan")]
             UserBan,
+            #[diesel(rename = "SubmissionSettings")]
+            SubmissionSettings,
         }
 
         #[derive(Clone, Copy, Debug, Eq, PartialEq, diesel::types::Enum)]
@@ -946,6 +948,17 @@ pub mod public {
         }
     }
 
+    diesel::table! {
+        submission_settings (list_id) {
+            list_id -> Int2,
+            id -> Uuid,
+            full_queue_percentage -> Int2,
+            priority_percentage -> Int2,
+            enabled -> Bool,
+            updated_by -> Nullable<Uuid>,
+        }
+    }
+
     diesel::view! {
         submission_totals {
             list_id -> Int2,
@@ -981,16 +994,6 @@ pub mod public {
             locked -> Bool,
             priority_at -> Timestamptz,
             claimed_via_queue -> Bool,
-        }
-    }
-
-    diesel::table! {
-        submissions_enabled (id) {
-            list_id -> Int2,
-            id -> Uuid,
-            enabled -> Bool,
-            moderator -> Uuid,
-            created_at -> Timestamptz,
         }
     }
 
@@ -1148,9 +1151,9 @@ pub mod public {
     diesel::joinable!(submission_daily_total_stats -> lists (list_id));
     diesel::joinable!(submission_history -> lists (list_id));
     diesel::joinable!(submission_history -> users (reviewer_id));
+    diesel::joinable!(submission_settings -> lists (list_id));
+    diesel::joinable!(submission_settings -> users (updated_by));
     diesel::joinable!(submissions -> lists (list_id));
-    diesel::joinable!(submissions_enabled -> lists (list_id));
-    diesel::joinable!(submissions_enabled -> users (moderator));
     diesel::joinable!(tags -> lists (list_id));
     diesel::joinable!(user_badge_progress -> users (user_id));
     diesel::joinable!(user_badges -> records (record_id));
@@ -1208,9 +1211,9 @@ pub mod public {
         submission_daily_reviewer_stats,
         submission_daily_total_stats,
         submission_history,
+        submission_settings,
         submission_totals,
         submissions,
-        submissions_enabled,
         tags,
         user_badge_progress,
         user_badges,

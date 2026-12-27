@@ -8,12 +8,17 @@ use {
                 add_test_level_creators, create_test_level_with_record,
                 create_test_level_with_record_for_list, get_test_level,
             },
+            records::test_utils::{
+                create_test_record, create_test_record_for_list, set_test_record_achieved_at,
+                set_test_record_completion_time, set_test_record_verification,
+            },
         },
         test_utils::{assert_error_response, init_test_app},
         users::test_utils::create_test_user,
     },
     actix_http::StatusCode,
     actix_web::test::{self, read_body_json},
+    chrono::{Duration, Utc},
     serde_json::json,
 };
 
@@ -266,4 +271,97 @@ async fn sync_user_badges_combines_classic_and_platformer_records() {
             .iter()
             .any(|badge| badge["badge_code"] == "platformer.fastest_time")
     );
+}
+
+#[actix_web::test]
+async fn sync_badges_gives_fastest_badge_to_all_tied_times() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (first_user, _) = create_test_user(&db, None).await;
+    let (second_user, _) = create_test_user(&db, None).await;
+    let (slower_user, _) = create_test_user(&db, None).await;
+    let (unverified_user, _) = create_test_user(&db, None).await;
+    let (staff_id, _) = create_test_user(&db, Some(crate::auth::Permission::UserModify)).await;
+    let token = create_test_token(staff_id, &auth.jwt_encoding_key).unwrap();
+
+    let (level_id, _) =
+        create_test_level_with_record_for_list(&db, List::Platformer, first_user).await;
+    let level_name = get_test_level(&db, level_id).await.name;
+    create_test_record_for_list(&db, List::Platformer, second_user, level_id).await;
+    let slower_record =
+        create_test_record_for_list(&db, List::Platformer, slower_user, level_id).await;
+    set_test_record_completion_time(&db, slower_record, 1001, true).await;
+    let unverified_record =
+        create_test_record_for_list(&db, List::Platformer, unverified_user, level_id).await;
+    set_test_record_completion_time(&db, unverified_record, 1000, false).await;
+
+    for (user_id, expected) in [
+        (first_user, true),
+        (second_user, true),
+        (slower_user, false),
+        (unverified_user, false),
+    ] {
+        let req = test::TestRequest::post()
+            .uri(&format!("/users/{user_id}/badges/sync"))
+            .insert_header(("Authorization", format!("Bearer {token}")))
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let badges: serde_json::Value = read_body_json(resp).await;
+        let fastest = badges
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|badge| badge["badge_code"] == "platformer.fastest_time");
+        assert_eq!(fastest.is_some(), expected, "user {user_id}");
+        if let Some(badge) = fastest {
+            assert_eq!(badge["levels"], json!([level_name]));
+        }
+    }
+}
+
+#[actix_web::test]
+async fn sync_badges_gives_first_victor_badge_to_all_tied_completions() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (first_user, _) = create_test_user(&db, None).await;
+    let (second_user, _) = create_test_user(&db, None).await;
+    let (later_user, _) = create_test_user(&db, None).await;
+    let (verifier, _) = create_test_user(&db, None).await;
+    let (staff_id, _) = create_test_user(&db, Some(crate::auth::Permission::UserModify)).await;
+    let token = create_test_token(staff_id, &auth.jwt_encoding_key).unwrap();
+
+    let (level_id, first_record) = create_test_level_with_record(&db, first_user).await;
+    let level_name = get_test_level(&db, level_id).await.name;
+    let second_record = create_test_record(&db, second_user, level_id).await;
+    let later_record = create_test_record(&db, later_user, level_id).await;
+    let verification = create_test_record(&db, verifier, level_id).await;
+    let achieved_at = Utc::now();
+    set_test_record_achieved_at(&db, first_record, achieved_at).await;
+    set_test_record_achieved_at(&db, second_record, achieved_at).await;
+    set_test_record_achieved_at(&db, later_record, achieved_at + Duration::seconds(1)).await;
+    set_test_record_achieved_at(&db, verification, achieved_at).await;
+    set_test_record_verification(&db, verification, true).await;
+
+    for (user_id, expected) in [
+        (first_user, true),
+        (second_user, true),
+        (later_user, false),
+        (verifier, false),
+    ] {
+        let req = test::TestRequest::post()
+            .uri(&format!("/users/{user_id}/badges/sync"))
+            .insert_header(("Authorization", format!("Bearer {token}")))
+            .to_request();
+        let resp = test::call_service(&app, req).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let badges: serde_json::Value = read_body_json(resp).await;
+        let first_victor = badges
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|badge| badge["badge_code"] == "global.first_victor");
+        assert_eq!(first_victor.is_some(), expected, "user {user_id}");
+        if let Some(badge) = first_victor {
+            assert_eq!(badge["levels"], json!([level_name]));
+        }
+    }
 }
