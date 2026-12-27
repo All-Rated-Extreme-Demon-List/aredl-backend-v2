@@ -878,17 +878,6 @@ pub mod public {
     }
 
     diesel::table! {
-        submission_settings (list_id) {
-            list_id -> Int2,
-            id -> Uuid,
-            full_queue_percentage -> Int2,
-            priority_percentage -> Int2,
-            enabled -> Bool,
-            updated_by -> Nullable<Uuid>,
-        }
-    }
-
-    diesel::table! {
         submission_daily_level_stats (list_id, day, level_id) {
             list_id -> Int2,
             day -> Date,
@@ -954,6 +943,17 @@ pub mod public {
             locked -> Nullable<Bool>,
             completion_time -> Nullable<Int8>,
             reviewed_via_claim -> Nullable<Bool>,
+        }
+    }
+
+    diesel::table! {
+        submission_settings (list_id) {
+            list_id -> Int2,
+            id -> Uuid,
+            full_queue_percentage -> Int2,
+            priority_percentage -> Int2,
+            enabled -> Bool,
+            updated_by -> Nullable<Uuid>,
         }
     }
 
@@ -1141,14 +1141,14 @@ pub mod public {
     diesel::joinable!(role_permissions -> permissions (permission));
     diesel::joinable!(role_permissions -> roles (role_id));
     diesel::joinable!(shifts -> users (user_id));
-    diesel::joinable!(submission_settings -> lists (list_id));
-    diesel::joinable!(submission_settings -> users (updated_by));
     diesel::joinable!(submission_daily_level_stats -> lists (list_id));
     diesel::joinable!(submission_daily_reviewer_stats -> lists (list_id));
     diesel::joinable!(submission_daily_reviewer_stats -> users (reviewer_id));
     diesel::joinable!(submission_daily_total_stats -> lists (list_id));
     diesel::joinable!(submission_history -> lists (list_id));
     diesel::joinable!(submission_history -> users (reviewer_id));
+    diesel::joinable!(submission_settings -> lists (list_id));
+    diesel::joinable!(submission_settings -> users (updated_by));
     diesel::joinable!(submissions -> lists (list_id));
     diesel::joinable!(tags -> lists (list_id));
     diesel::joinable!(user_badge_progress -> users (user_id));
@@ -1203,11 +1203,11 @@ pub mod public {
         role_permissions_full,
         roles,
         shifts,
-        submission_settings,
         submission_daily_level_stats,
         submission_daily_reviewer_stats,
         submission_daily_total_stats,
         submission_history,
+        submission_settings,
         submission_totals,
         submissions,
         tags,
