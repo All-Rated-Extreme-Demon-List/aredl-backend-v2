@@ -43,7 +43,7 @@ pub enum Permission {
     RoleAssign,
     /// Allows editing roles and permissions below your highest role
     RoleModify,
-    /// Allows reviewing merge requests submitted through the site
+    /// Allows reviewing merge requests submitted through the site, and banning users from submitting them
     MergeReview,
     /// Allows directly merging two users
     DirectMerge,

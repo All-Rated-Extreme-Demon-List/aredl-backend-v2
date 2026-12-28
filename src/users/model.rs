@@ -137,6 +137,9 @@ pub struct UserResolved {
     pub scopes: Vec<String>,
     /// All unlocked badges for the user.
     pub badges: Vec<UserBadgeResolved>,
+    /// Whether the user has been banned from submitting merge requests. Only included for staff with the MergeReview permission.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge_request_banned: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Insertable, AsChangeset, ToSchema)]
@@ -520,12 +523,29 @@ impl UserResolved {
 
         let badges = UserBadge::find_all(conn, user.id)?;
 
+        let can_view_merge_request_ban = match authenticated {
+            Some(auth) => auth.has_permission(conn, Permission::MergeReview)?,
+            None => false,
+        };
+
+        let merge_request_banned = if can_view_merge_request_ban {
+            Some(
+                users::table
+                    .find(user.id)
+                    .select(users::merge_request_banned)
+                    .first::<bool>(conn)?,
+            )
+        } else {
+            None
+        };
+
         Ok(UserResolved {
             user,
             clan,
             roles,
             scopes,
             badges,
+            merge_request_banned,
         })
     }
 }

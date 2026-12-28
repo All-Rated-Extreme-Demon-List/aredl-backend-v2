@@ -1,6 +1,7 @@
 #[cfg(test)]
 use {
     crate::{
+        audit::AuditAction,
         auth::{Permission, create_test_token},
         list::{
             levels::test_utils::create_test_level_with_record,
@@ -10,9 +11,12 @@ use {
         users::{
             merge::requests::test_utils::{
                 create_test_merge_req, get_test_merge_request, get_test_merge_request_optional,
-                set_test_merge_request_claimed, set_test_merge_request_rejected,
+                is_test_user_merge_request_banned, set_test_merge_request_claimed,
+                set_test_merge_request_rejected,
             },
-            test_utils::{create_test_placeholder_user, create_test_user},
+            test_utils::{
+                create_test_placeholder_user, create_test_user, latest_audit_entry_for_user,
+            },
         },
     },
     actix_http::StatusCode,
@@ -479,4 +483,153 @@ async fn unclaim_merge_request() {
 
     let claimed = get_test_merge_request(&db, merge).is_claimed;
     assert!(!claimed, "Request should be unclaimed");
+}
+
+#[actix_web::test]
+async fn merge_request_ban_and_unban() {
+    let (app, db, auth, _) = init_test_app().await;
+
+    let (user_id, _) = create_test_user(&db, None).await;
+    let (placeholder_id, _) = create_test_placeholder_user(&db).await;
+    let (mod_id, _) = create_test_user(&db, Some(Permission::MergeReview)).await;
+    let user_token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
+    let mod_token = create_test_token(mod_id, &auth.jwt_encoding_key).unwrap();
+
+    let submit = || {
+        test::TestRequest::post()
+            .uri("/users/merge/requests")
+            .insert_header(("Authorization", format!("Bearer {user_token}")))
+            .set_json(json!({ "secondary_user": placeholder_id }))
+            .to_request()
+    };
+
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/merge/requests/bans/{user_id}"))
+        .insert_header(("Authorization", format!("Bearer {mod_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(body["merge_request_banned"], true);
+
+    let entry = latest_audit_entry_for_user(&db, user_id, AuditAction::Update);
+    assert_eq!(entry.actor_id, Some(mod_id));
+    assert_eq!(entry.after.unwrap()["merge_request_banned"], true);
+
+    let resp = test::call_service(&app, submit()).await;
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(
+        body["message"],
+        "You have been banned from submitting merge requests."
+    );
+
+    let req = test::TestRequest::delete()
+        .uri(&format!("/users/merge/requests/bans/{user_id}"))
+        .insert_header(("Authorization", format!("Bearer {mod_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(!is_test_user_merge_request_banned(&db, user_id));
+
+    let resp = test::call_service(&app, submit()).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[actix_web::test]
+async fn merge_request_ban_requires_permission_and_privilege() {
+    let (app, db, auth, _) = init_test_app().await;
+
+    let (user_id, _) = create_test_user(&db, None).await;
+    let (mod_id, _) = create_test_user(&db, Some(Permission::MergeReview)).await;
+    let (peer_id, _) = create_test_user(&db, Some(Permission::MergeReview)).await;
+
+    // no permission, then a target with an equal privilege level
+    for (actor_id, target_id) in [(user_id, peer_id), (mod_id, peer_id)] {
+        let token = create_test_token(actor_id, &auth.jwt_encoding_key).unwrap();
+        for method in [test::TestRequest::post(), test::TestRequest::delete()] {
+            let req = method
+                .uri(&format!("/users/merge/requests/bans/{target_id}"))
+                .insert_header(("Authorization", format!("Bearer {token}")))
+                .to_request();
+            let resp = test::call_service(&app, req).await;
+            assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        }
+        assert!(!is_test_user_merge_request_banned(&db, target_id));
+    }
+}
+
+#[actix_web::test]
+async fn merge_request_ban_carries_over_on_merge() {
+    let (app, db, auth, _) = init_test_app().await;
+
+    let (primary_id, _) = create_test_user(&db, None).await;
+    let (secondary_id, _) = create_test_user(&db, None).await;
+    let (ban_mod_id, _) = create_test_user(&db, Some(Permission::MergeReview)).await;
+    let (merge_mod_id, _) = create_test_user(&db, Some(Permission::DirectMerge)).await;
+    let ban_token = create_test_token(ban_mod_id, &auth.jwt_encoding_key).unwrap();
+    let merge_token = create_test_token(merge_mod_id, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/merge/requests/bans/{secondary_id}"))
+        .insert_header(("Authorization", format!("Bearer {ban_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let req = test::TestRequest::post()
+        .uri("/users/merge")
+        .insert_header(("Authorization", format!("Bearer {merge_token}")))
+        .set_json(json!({ "primary_user": primary_id, "secondary_user": secondary_id }))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+
+    assert!(is_test_user_merge_request_banned(&db, primary_id));
+}
+
+#[actix_web::test]
+async fn merge_request_ban_is_only_visible_to_staff() {
+    let (app, db, auth, _) = init_test_app().await;
+
+    let (user_id, _) = create_test_user(&db, None).await;
+    let (mod_id, _) = create_test_user(&db, Some(Permission::MergeReview)).await;
+    let (other_staff_id, _) = create_test_user(&db, Some(Permission::UserModify)).await;
+    let user_token = create_test_token(user_id, &auth.jwt_encoding_key).unwrap();
+    let mod_token = create_test_token(mod_id, &auth.jwt_encoding_key).unwrap();
+    let other_staff_token = create_test_token(other_staff_id, &auth.jwt_encoding_key).unwrap();
+
+    let req = test::TestRequest::post()
+        .uri(&format!("/users/merge/requests/bans/{user_id}"))
+        .insert_header(("Authorization", format!("Bearer {mod_token}")))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let user_uri = format!("/users/{user_id}");
+    for (uri, token, expected) in [
+        (user_uri.as_str(), Some(&mod_token), Some(true)),
+        (user_uri.as_str(), None, None),
+        (user_uri.as_str(), Some(&user_token), None),
+        (user_uri.as_str(), Some(&other_staff_token), None),
+        ("/users/@me", Some(&user_token), None),
+    ] {
+        let mut req = test::TestRequest::get().uri(uri);
+        if let Some(token) = token {
+            req = req.insert_header(("Authorization", format!("Bearer {token}")));
+        }
+        let resp = test::call_service(&app, req.to_request()).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body: serde_json::Value = read_body_json(resp).await;
+        assert_eq!(
+            body.get("merge_request_banned")
+                .and_then(serde_json::Value::as_bool),
+            expected,
+            "unexpected visibility on {uri}"
+        );
+    }
+
+    let req = test::TestRequest::get().uri("/users").to_request();
+    let body = test::read_body(test::call_service(&app, req).await).await;
+    assert!(!String::from_utf8_lossy(&body).contains("merge_request_banned"));
 }

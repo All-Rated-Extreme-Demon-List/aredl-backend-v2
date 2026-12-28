@@ -1107,6 +1107,7 @@ pub mod public {
             featured_badge_code -> Nullable<Varchar>,
             discord_avatar_decoration -> Nullable<Varchar>,
             preferred_account_status -> Int4,
+            merge_request_banned -> Bool,
         }
     }
 

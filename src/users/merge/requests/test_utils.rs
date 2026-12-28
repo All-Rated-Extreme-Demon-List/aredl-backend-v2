@@ -1,7 +1,9 @@
 #[cfg(test)]
 use {
     crate::{
-        app_data::db::DbAppState, schema::merge_requests, users::merge::requests::MergeRequest,
+        app_data::db::DbAppState,
+        schema::{merge_requests, users},
+        users::merge::requests::MergeRequest,
     },
     diesel::prelude::*,
     std::sync::Arc,
@@ -57,4 +59,13 @@ pub fn get_test_merge_request_optional(
         .first(&mut db.connection().unwrap())
         .optional()
         .expect("Failed to fetch test merge request")
+}
+
+#[cfg(test)]
+pub fn is_test_user_merge_request_banned(db: &Arc<DbAppState>, user_id: Uuid) -> bool {
+    users::table
+        .find(user_id)
+        .select(users::merge_request_banned)
+        .first(&mut db.connection().unwrap())
+        .expect("Failed to fetch merge request ban status")
 }

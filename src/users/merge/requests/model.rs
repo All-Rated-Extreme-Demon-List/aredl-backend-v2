@@ -6,12 +6,14 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::app_data::db::DbConnection;
+use crate::audit::{AuditEntityType, AuditLogEntry, Auditable};
+use crate::auth::Authenticated;
 use crate::error_handler::ApiError;
 use crate::page_helper::{PageQuery, Paginated};
 use crate::schema::{merge_requests, users};
 use crate::users::me::notifications::{Notification, NotificationType};
 use crate::users::merge::merge_users;
-use crate::users::{BaseUser, user_filter};
+use crate::users::{AccountStatus, BaseUser, user_filter};
 
 use diesel::prelude::*;
 #[derive(Serialize, Deserialize, Debug, ToSchema, Insertable, AsChangeset)]
@@ -56,6 +58,32 @@ pub struct ResolvedMergeRequest {
     pub created_at: DateTime<Utc>,
     /// Timestamp of when the request was last updated
     pub updated_at: DateTime<Utc>,
+}
+
+/// Kept separate from `User`, as this must only be visible to staff.
+#[derive(Serialize, Deserialize, Selectable, Queryable, Debug, ToSchema)]
+#[diesel(table_name = users, check_for_backend(Pg))]
+pub struct MergeRequestBanStatus {
+    /// Internal UUID of the user
+    pub id: Uuid,
+    /// Username of the user
+    pub username: String,
+    /// Global display name of the user
+    pub global_name: String,
+    /// Whether the user has been banned from submitting merge requests
+    pub merge_request_banned: bool,
+}
+
+impl Auditable for MergeRequestBanStatus {
+    const ENTITY_TYPE: AuditEntityType = AuditEntityType::User;
+
+    fn entity_id(&self) -> Uuid {
+        self.id
+    }
+
+    fn entity_display(&self, _conn: &mut DbConnection) -> Result<String, ApiError> {
+        Ok(self.global_name.clone())
+    }
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -169,6 +197,17 @@ impl MergeRequestPage {
 
 impl MergeRequest {
     pub fn upsert(conn: &mut DbConnection, request: &MergeRequestUpsert) -> Result<Self, ApiError> {
+        let is_banned = users::table
+            .find(request.primary_user)
+            .select(users::merge_request_banned)
+            .first::<bool>(conn)?;
+
+        if is_banned {
+            return Err(ApiError::Forbidden(
+                "You have been banned from submitting merge requests.",
+            ));
+        }
+
         if request.primary_user == request.secondary_user {
             return Err(ApiError::UnprocessableEntity(
                 "You cannot merge your account with itself.",
@@ -221,6 +260,31 @@ impl MergeRequest {
             .get_result::<Self>(conn)?;
 
         Ok(new_request)
+    }
+
+    /// Bans or unbans a user from submitting merge requests.
+    pub fn set_user_banned(
+        conn: &mut DbConnection,
+        user_id: Uuid,
+        banned: bool,
+        authenticated: &Authenticated,
+    ) -> Result<MergeRequestBanStatus, ApiError> {
+        authenticated.ensure_has_higher_privilege_than_user(conn, user_id)?;
+
+        let before = users::table
+            .find(user_id)
+            .filter(users::account_status.ne(AccountStatus::Deleted))
+            .for_update()
+            .select(MergeRequestBanStatus::as_select())
+            .first::<MergeRequestBanStatus>(conn)?;
+
+        let after = diesel::update(users::table.find(user_id))
+            .set(users::merge_request_banned.eq(banned))
+            .returning(MergeRequestBanStatus::as_select())
+            .get_result::<MergeRequestBanStatus>(conn)?;
+
+        AuditLogEntry::log_update(conn, Some(authenticated.user_id), &before, &after)?;
+        Ok(after)
     }
 
     pub fn claim(conn: &mut DbConnection) -> Result<Option<Self>, ApiError> {

@@ -3,12 +3,13 @@ use crate::auth::Authenticated;
 use crate::auth::{Permission, UserAuth};
 use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
+use crate::users::User;
 use crate::users::merge::requests::{
-    MergeRequest, MergeRequestPage, MergeRequestQueryOptions, MergeRequestUpsert,
-    ResolvedMergeRequest,
+    MergeRequest, MergeRequestBanStatus, MergeRequestPage, MergeRequestQueryOptions,
+    MergeRequestUpsert, ResolvedMergeRequest,
 };
 use actix_web::web;
-use actix_web::{HttpResponse, Result, get, post};
+use actix_web::{HttpResponse, Result, delete, get, post};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing_actix_web::RootSpan;
@@ -104,7 +105,10 @@ async fn claim(db: web::Data<Arc<DbAppState>>) -> Result<HttpResponse, ApiError>
     request_body = MergeRequestOptions,
     responses(
         (status = 200, body = MergeRequest),
-        (status = 403, description = "You have been banned from the list", body = ErrorResponse),
+        (status = 403, description = "You have been banned from the list, or from submitting merge requests", body = ErrorResponse, examples(
+            ("list_banned" = (value = json!({"message": "You have been banned from the list."}))),
+            ("merge_request_banned" = (value = json!({"message": "You have been banned from submitting merge requests."})))
+        )),
         (status = 404, description = "Requesting or secondary user not found", body = ErrorResponse, examples(
             ("requesting_user" = (value = json!({"message": "Not found"}))),
             ("secondary_user" = (value = json!({"message": "The secondary user does not exist."})))
@@ -218,15 +222,78 @@ async fn unclaim(
     Ok(HttpResponse::Ok().json(result))
 }
 
+#[utoipa::path(
+    post,
+    summary = "[Staff]Ban user from merge requests",
+    description = "Prevents a user from submitting new merge requests. Requests they already submitted are not affected. Your privilege level needs to be strictly higher than the one of the target user.",
+    tag = "Users - Merges",
+    params(
+        ("id" = String, Path, description = "The internal UUID, username or discord ID of the user"),
+    ),
+    responses(
+        (status = 200, body = MergeRequestBanStatus),
+        (status = 403, description = "Insufficient privilege to affect this user", body = ErrorResponse),
+        (status = 404, description = "User not found", body = ErrorResponse)
+    ),
+    security(("bearer_token" = ["MergeReview"])),
+)]
+#[post("/bans/{id}", wrap = "UserAuth::require(Permission::MergeReview)")]
+async fn ban_user(
+    db: web::Data<Arc<DbAppState>>,
+    id: web::Path<String>,
+    authenticated: Authenticated,
+) -> Result<HttpResponse, ApiError> {
+    let result = db
+        .transaction(move |conn| {
+            let user = User::find(conn, id.as_str())?;
+            MergeRequest::set_user_banned(conn, user.id, true, &authenticated)
+        })
+        .await?;
+    Ok(HttpResponse::Ok().json(result))
+}
+
+#[utoipa::path(
+    delete,
+    summary = "[Staff]Unban user from merge requests",
+    description = "Allows a user to submit merge requests again. Your privilege level needs to be strictly higher than the one of the target user.",
+    tag = "Users - Merges",
+    params(
+        ("id" = String, Path, description = "The internal UUID, username or discord ID of the user"),
+    ),
+    responses(
+        (status = 200, body = MergeRequestBanStatus),
+        (status = 403, description = "Insufficient privilege to affect this user", body = ErrorResponse),
+        (status = 404, description = "User not found", body = ErrorResponse)
+    ),
+    security(("bearer_token" = ["MergeReview"])),
+)]
+#[delete("/bans/{id}", wrap = "UserAuth::require(Permission::MergeReview)")]
+async fn unban_user(
+    db: web::Data<Arc<DbAppState>>,
+    id: web::Path<String>,
+    authenticated: Authenticated,
+) -> Result<HttpResponse, ApiError> {
+    let result = db
+        .transaction(move |conn| {
+            let user = User::find(conn, id.as_str())?;
+            MergeRequest::set_user_banned(conn, user.id, false, &authenticated)
+        })
+        .await?;
+    Ok(HttpResponse::Ok().json(result))
+}
+
 #[derive(OpenApi)]
 #[openapi(
     components(schemas(
         ResolvedMergeRequest,
         MergeRequest,
+        MergeRequestBanStatus,
         MergeRequestPage,
         MergeRequestOptions
     )),
-    paths(list, find_one, claim, create, accept, reject, unclaim)
+    paths(
+        list, find_one, claim, create, accept, reject, unclaim, ban_user, unban_user
+    )
 )]
 pub struct ApiDoc;
 pub fn init_routes(config: &mut web::ServiceConfig) {
@@ -238,6 +305,8 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
             .service(create)
             .service(accept)
             .service(reject)
-            .service(unclaim),
+            .service(unclaim)
+            .service(ban_user)
+            .service(unban_user),
     );
 }
