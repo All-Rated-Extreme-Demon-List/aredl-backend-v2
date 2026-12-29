@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION merge_users(p_primary_user uuid, p_secondary_user uuid)
+CREATE OR REPLACE FUNCTION public.merge_users(p_primary_user uuid, p_secondary_user uuid)
  RETURNS void
  LANGUAGE plpgsql
 AS $function$
@@ -21,7 +21,7 @@ BEGIN
 
   PERFORM set_config('session_replication_role', 'replica', true);
 
-  ----- deduplicate conflicting bans 
+  ----- deduplicate conflicting bans
 
     WITH kept_ban AS (
         SELECT id, account_status
@@ -80,15 +80,17 @@ BEGIN
   ----- recalculate stats
 
     INSERT INTO public.submission_daily_reviewer_stats AS stats
-        (list_id, day, reviewer_id, accepted, denied, under_consideration, reviewed)
-    SELECT list_id, day, p_primary_user, accepted, denied, under_consideration, reviewed
+        (list_id, day, reviewer_id, accepted, denied, under_consideration, reviewed, reviewed_via_queue, reviewed_outside_queue)
+    SELECT list_id, day, p_primary_user, accepted, denied, under_consideration, reviewed, reviewed_via_queue, reviewed_outside_queue
     FROM public.submission_daily_reviewer_stats
     WHERE reviewer_id = p_secondary_user
     ON CONFLICT (list_id, day, reviewer_id) DO UPDATE
     SET accepted = stats.accepted + EXCLUDED.accepted,
         denied = stats.denied + EXCLUDED.denied,
         under_consideration = stats.under_consideration + EXCLUDED.under_consideration,
-        reviewed = stats.reviewed + EXCLUDED.reviewed;
+        reviewed = stats.reviewed + EXCLUDED.reviewed,
+        reviewed_via_queue = stats.reviewed_via_queue + EXCLUDED.reviewed_via_queue,
+        reviewed_outside_queue = stats.reviewed_outside_queue + EXCLUDED.reviewed_outside_queue;
 
     DELETE FROM public.submission_daily_reviewer_stats
     WHERE reviewer_id = p_secondary_user;
@@ -140,7 +142,7 @@ BEGIN
 
     UPDATE public.submissions SET reviewer_id = p_primary_user WHERE reviewer_id = p_secondary_user;
     UPDATE public.submission_history SET reviewer_id = p_primary_user WHERE reviewer_id = p_secondary_user;
-    UPDATE public.submissions_enabled SET moderator = p_primary_user WHERE moderator = p_secondary_user;
+    UPDATE public.submission_settings SET updated_by = p_primary_user WHERE updated_by = p_secondary_user;
     UPDATE public.level_custom_copies SET added_by = p_primary_user WHERE added_by = p_secondary_user;
     UPDATE public.level_notes SET added_by = p_primary_user WHERE added_by = p_secondary_user;
 
