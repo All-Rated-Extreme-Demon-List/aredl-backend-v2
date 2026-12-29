@@ -5,8 +5,8 @@ use crate::error_handler::{ApiError, ErrorResponse};
 use crate::page_helper::{PageQuery, Paginated};
 use crate::users::User;
 use crate::users::merge::requests::{
-    MergeRequest, MergeRequestBanStatus, MergeRequestPage, MergeRequestQueryOptions,
-    MergeRequestUpsert, ResolvedMergeRequest,
+    MergeRequest, MergeRequestBanStatus, MergeRequestInsert, MergeRequestPage,
+    MergeRequestQueryOptions, ResolvedMergeRequest,
 };
 use actix_web::web;
 use actix_web::{HttpResponse, Result, delete, get, post};
@@ -113,9 +113,10 @@ async fn claim(db: web::Data<Arc<DbAppState>>) -> Result<HttpResponse, ApiError>
             ("requesting_user" = (value = json!({"message": "Not found"}))),
             ("secondary_user" = (value = json!({"message": "The secondary user does not exist."})))
         )),
-        (status = 409, description = "Secondary user is not a placeholder, or you already have a pending merge request", body = ErrorResponse, examples(
+        (status = 409, description = "Secondary user is not a placeholder, you already have a pending merge request, or your previous request for this user was denied", body = ErrorResponse, examples(
             ("not_placeholder" = (value = json!({"message": "You can only submit merge requests for placeholder users. To merge your account with a user that is already linked to another discord account, please make a support post on our discord server."}))),
-            ("pending_request" = (value = json!({"message": "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."})))
+            ("pending_request" = (value = json!({"message": "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."}))),
+            ("denied_request" = (value = json!({"message": "Your previous request to merge with this user was denied. You cannot submit another one for the same user."})))
         )),
         (status = 422, description = "You cannot merge your account with itself", body = ErrorResponse)
     ),
@@ -133,9 +134,9 @@ async fn create(
         .run(move |conn| {
             authenticated.ensure_not_banned(conn)?;
 
-            MergeRequest::upsert(
+            MergeRequest::create(
                 conn,
-                &MergeRequestUpsert {
+                &MergeRequestInsert {
                     primary_user: authenticated.user_id,
                     secondary_user: options.secondary_user,
                 },

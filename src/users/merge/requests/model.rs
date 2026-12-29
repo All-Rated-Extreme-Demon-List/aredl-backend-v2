@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-use diesel::dsl::now;
 use diesel::pg::Pg;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -16,9 +15,9 @@ use crate::users::merge::merge_users;
 use crate::users::{AccountStatus, BaseUser, user_filter};
 
 use diesel::prelude::*;
-#[derive(Serialize, Deserialize, Debug, ToSchema, Insertable, AsChangeset)]
+#[derive(Serialize, Deserialize, Debug, ToSchema, Insertable)]
 #[diesel(table_name = merge_requests, check_for_backend(Pg))]
-pub struct MergeRequestUpsert {
+pub struct MergeRequestInsert {
     pub primary_user: Uuid,
     pub secondary_user: Uuid,
 }
@@ -196,7 +195,7 @@ impl MergeRequestPage {
 }
 
 impl MergeRequest {
-    pub fn upsert(conn: &mut DbConnection, request: &MergeRequestUpsert) -> Result<Self, ApiError> {
+    pub fn create(conn: &mut DbConnection, request: &MergeRequestInsert) -> Result<Self, ApiError> {
         let is_banned = users::table
             .find(request.primary_user)
             .select(users::merge_request_banned)
@@ -230,32 +229,35 @@ impl MergeRequest {
             return Err(ApiError::NotFound("The secondary user does not exist."));
         }
 
-        let existing_request = merge_requests::table
+        // pending requests first, as only those block requests for any other user
+        let existing_is_rejected = merge_requests::table
             .filter(merge_requests::primary_user.eq(request.primary_user))
-            .select(MergeRequest::as_select())
-            .first::<MergeRequest>(conn)
+            .filter(
+                merge_requests::is_rejected
+                    .eq(false)
+                    .or(merge_requests::secondary_user.eq(request.secondary_user)),
+            )
+            .order(merge_requests::is_rejected.asc())
+            .select(merge_requests::is_rejected)
+            .first::<bool>(conn)
             .optional()?;
 
-        if let Some(existing) = existing_request
-            && !existing.is_rejected
-        {
-            return Err(ApiError::Conflict(
-                "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
-            ));
+        match existing_is_rejected {
+            Some(false) => {
+                return Err(ApiError::Conflict(
+                    "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one.",
+                ));
+            }
+            Some(true) => {
+                return Err(ApiError::Conflict(
+                    "Your previous request to merge with this user was denied. You cannot submit another one for the same user.",
+                ));
+            }
+            None => {}
         }
-
-        let changes = (
-            request,
-            merge_requests::is_rejected.eq(false),
-            merge_requests::is_claimed.eq(false),
-            merge_requests::updated_at.eq(now),
-        );
 
         let new_request = diesel::insert_into(merge_requests::table)
             .values(request)
-            .on_conflict(merge_requests::primary_user)
-            .do_update()
-            .set(changes)
             .returning(Self::as_select())
             .get_result::<Self>(conn)?;
 

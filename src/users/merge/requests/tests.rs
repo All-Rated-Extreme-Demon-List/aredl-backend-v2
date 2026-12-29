@@ -256,6 +256,52 @@ async fn create_merge_request_rejects_duplicate_submission() {
 }
 
 #[actix_web::test]
+async fn create_merge_request_after_denial() {
+    let (app, db, auth, _) = init_test_app().await;
+
+    let (user_id, _) = create_test_user(&db, None).await;
+    let (denied_id, _) = create_test_placeholder_user(&db).await;
+    let (other_id, _) = create_test_placeholder_user(&db).await;
+    let token =
+        create_test_token(user_id, &auth.jwt_encoding_key).expect("Failed to generate token");
+
+    let submit = |secondary_id: uuid::Uuid| {
+        test::TestRequest::post()
+            .uri("/users/merge/requests")
+            .insert_header(("Authorization", format!("Bearer {token}")))
+            .set_json(json!({ "secondary_user": secondary_id }))
+            .to_request()
+    };
+
+    let denied_merge = create_test_merge_req(&db, user_id, denied_id).await;
+    set_test_merge_request_rejected(&db, denied_merge, true);
+
+    let resp = test::call_service(&app, submit(denied_id)).await;
+    assert_error_response!(
+        resp,
+        StatusCode::CONFLICT,
+        Some(
+            "Your previous request to merge with this user was denied. You cannot submit another one for the same user."
+        ),
+    );
+
+    let resp = test::call_service(&app, submit(other_id)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_ne!(body["id"], denied_merge.to_string());
+    assert!(get_test_merge_request(&db, denied_merge).is_rejected);
+
+    let resp = test::call_service(&app, submit(denied_id)).await;
+    assert_error_response!(
+        resp,
+        StatusCode::CONFLICT,
+        Some(
+            "You already submitted a merge request for your account. Please wait until it's either accepted or denied before submitting a new one."
+        ),
+    );
+}
+
+#[actix_web::test]
 async fn list_merge_requests() {
     let (app, db, auth, _) = init_test_app().await;
 
