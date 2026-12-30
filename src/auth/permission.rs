@@ -69,6 +69,8 @@ pub enum Permission {
     ShiftCreateOwn,
     /// Allows opening and closing new submissions.
     SubmissionStatusManage,
+    /// Allows uploading and editing level thumbnails used on AREDL
+    ThumbnailsManage,
     /// Allows seeing the identity of all reviewers, including hidden ones.
     ReviewersAudit,
     /// Allows subscribing to a websocket for submissions notifications. (Used by the discord bot)
