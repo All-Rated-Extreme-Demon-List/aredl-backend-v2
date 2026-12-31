@@ -439,9 +439,14 @@ impl Record {
             }
 
             // Update the corresponding submission first when submission-specific fields are changed
-            if record.mobile.is_some()
-                || record.video_url.is_some()
-                || record.completion_time.is_some()
+            if record.mobile.is_some_and(|mobile| mobile != before.mobile)
+                || record
+                    .video_url
+                    .as_ref()
+                    .is_some_and(|video_url| video_url != &before.video_url)
+                || record
+                    .completion_time
+                    .is_some_and(|completion_time| completion_time != before.completion_time)
             {
                 diesel::update(submissions::table)
                     .filter(submissions::list_id.eq(list))
