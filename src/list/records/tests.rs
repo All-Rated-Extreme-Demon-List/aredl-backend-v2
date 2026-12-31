@@ -71,7 +71,7 @@ async fn create_record() {
         user_id.to_string().as_str(),
         "Names do not match!"
     );
-    assert_eq!(body["completion_time_verified"], true);
+    assert_eq!(body["completion_time_verified"], false);
 }
 
 #[actix_web::test]

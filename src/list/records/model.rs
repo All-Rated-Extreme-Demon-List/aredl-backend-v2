@@ -104,7 +104,7 @@ pub struct RecordInsert {
     /// Completion time of the record in milliseconds. Only present for platformer records.
     pub completion_time: Option<i64>,
     /// Whether this completion time should be displayed and used for sorting on the level's completions
-    #[schema(default = true)]
+    #[schema(default = false)]
     pub completion_time_verified: Option<bool>,
     /// Whether the record's video should be hidden on the website.
     pub hide_video: Option<bool>,

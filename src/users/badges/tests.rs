@@ -233,6 +233,7 @@ async fn sync_user_badges_combines_classic_and_platformer_records() {
     }
     let (platformer_level, platformer_record) =
         create_test_level_with_record_for_list(&db, List::Platformer, user_id).await;
+    set_test_record_completion_time(&db, platformer_record, 1000, true).await;
     let platformer_level_name = get_test_level(&db, platformer_level).await.name;
 
     let req = test::TestRequest::post()
@@ -283,10 +284,13 @@ async fn sync_badges_gives_fastest_badge_to_all_tied_times() {
     let (staff_id, _) = create_test_user(&db, Some(crate::auth::Permission::UserModify)).await;
     let token = create_test_token(staff_id, &auth.jwt_encoding_key).unwrap();
 
-    let (level_id, _) =
+    let (level_id, first_record) =
         create_test_level_with_record_for_list(&db, List::Platformer, first_user).await;
     let level_name = get_test_level(&db, level_id).await.name;
-    create_test_record_for_list(&db, List::Platformer, second_user, level_id).await;
+    set_test_record_completion_time(&db, first_record, 1000, true).await;
+    let second_record =
+        create_test_record_for_list(&db, List::Platformer, second_user, level_id).await;
+    set_test_record_completion_time(&db, second_record, 1000, true).await;
     let slower_record =
         create_test_record_for_list(&db, List::Platformer, slower_user, level_id).await;
     set_test_record_completion_time(&db, slower_record, 1001, true).await;
