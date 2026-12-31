@@ -35,7 +35,7 @@ struct RecordPath {
     security(("bearer_token" = ["RecordModify"])),
     params(
         ("list" = List, Path, description = "The selected list. (classic / aredl or platformer / arepl)"),
-        ("id" = Uuid, Path, description = "Internal record UUID"),
+        ("id" = Uuid, Path, description = "Internal record or its corresponding submission UUID"),
     ),
 )]
 #[get("/{id}", wrap = "UserAuth::require(Permission::RecordModify)")]
@@ -89,7 +89,7 @@ async fn create(
     request_body = RecordPatch,
     params(
         ("list" = List, Path, description = "The selected list. (classic / aredl or platformer / arepl)"),
-        ("id" = Uuid, Path, description = "Internal record UUID")
+        ("id" = Uuid, Path, description = "Internal record or its corresponding submission UUID")
     ),
     responses(
         (status = 200, body = Record),
@@ -130,7 +130,7 @@ async fn update(
     tag = "List - Records",
     params(
         ("list" = List, Path, description = "The selected list. (classic / aredl or platformer / arepl)"),
-        ("id" = Uuid, Path, description = "Internal record UUID")
+        ("id" = Uuid, Path, description = "Internal record or its corresponding submission UUID")
     ),
     responses(
         (status = 200, body = Record),
@@ -158,7 +158,7 @@ async fn update_timestamp(
     tag = "List - Records",
     params(
         ("list" = List, Path, description = "The selected list. (classic / aredl or platformer / arepl)"),
-        ("id" = Uuid, Path, description = "Internal record UUID")
+        ("id" = Uuid, Path, description = "Internal record or its corresponding submission UUID")
     ),
     responses(
         (status = 204),

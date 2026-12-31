@@ -6,11 +6,12 @@ use {
             List,
             levels::test_utils::{
                 create_test_level, create_test_level_for_list, create_test_level_with_record,
+                create_test_level_with_record_for_list,
             },
             records::test_utils::{
                 create_test_record, create_test_record_for_list,
                 create_two_test_records_with_different_timestamps,
-                create_two_test_records_with_different_timestamps_for_list,
+                create_two_test_records_with_different_timestamps_for_list, get_test_record,
                 set_test_record_completion_time, set_test_record_mobile,
                 set_test_record_verification,
             },
@@ -71,7 +72,7 @@ async fn create_record() {
         user_id.to_string().as_str(),
         "Names do not match!"
     );
-    assert_eq!(body["completion_time_verified"], true);
+    assert_eq!(body["completion_time_verified"], false);
 }
 
 #[actix_web::test]
@@ -253,6 +254,28 @@ async fn get_one_record() {
         record_id.to_string(),
         "Record IDs do not match!"
     );
+}
+
+#[actix_web::test]
+async fn edit_record_from_the_submission_id() {
+    let (app, db, auth, _) = init_test_app().await;
+    let (submitter, _) = create_test_user(&db, None).await;
+    let (moderator, _) = create_test_user(&db, Some(Permission::RecordModify)).await;
+    let token = create_test_token(moderator, &auth.jwt_encoding_key).unwrap();
+    let (_, record_id) =
+        create_test_level_with_record_for_list(&db, List::Platformer, submitter).await;
+    let submission_id = get_test_record(&db, record_id).submission_id;
+
+    let req = test::TestRequest::patch()
+        .uri(&format!("/platformer/records/{submission_id}"))
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .set_json(json!({"completion_time_verified": true}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: serde_json::Value = read_body_json(resp).await;
+    assert_eq!(body["id"], record_id.to_string());
+    assert_eq!(body["completion_time_verified"], true);
 }
 
 #[actix_web::test]
