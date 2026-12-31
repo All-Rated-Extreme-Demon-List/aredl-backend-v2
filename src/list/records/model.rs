@@ -16,7 +16,7 @@ use crate::users::badges::UserBadge;
 use crate::users::{ExtendedBaseUser, user_filter};
 use actix_web::web;
 use chrono::{DateTime, Utc};
-use diesel::dsl::count;
+use diesel::dsl::{auto_type, count};
 use diesel::pg::Pg;
 use diesel::{Insertable, Selectable};
 use serde::{Deserialize, Serialize};
@@ -341,15 +341,21 @@ impl Auditable for Record {
     }
 }
 
+#[auto_type]
+fn record_filter(list: List, id: Uuid) -> _ {
+    records::table
+        .filter(records::list_id.eq(list))
+        .filter(records::id.eq(id).or(records::submission_id.eq(id)))
+        .order_by(records::id.eq(id).desc())
+}
+
 impl Record {
     pub fn find_for_update(
         conn: &mut DbConnection,
         list: List,
         id: Uuid,
     ) -> Result<Self, ApiError> {
-        Ok(records::table
-            .filter(records::list_id.eq(list))
-            .find(id)
+        Ok(record_filter(list, id)
             .for_update()
             .select(Self::as_select())
             .first(conn)?)
@@ -424,13 +430,6 @@ impl Record {
         authenticated: &Authenticated,
     ) -> Result<Self, ApiError> {
         conn.transaction(|conn| -> Result<Self, ApiError> {
-            // Update the corresponding submission first and let triggers update the record
-            let submission_patch = (
-                SubmissionPatchMod::from(record.clone()),
-                submissions::reviewer_id.eq(Some(authenticated.user_id)),
-                submissions::claimed_via_queue.eq(false),
-            );
-
             let before = Self::find_for_update(conn, list, record_id)?;
 
             if authenticated.user_id == before.submitted_by {
@@ -439,11 +438,21 @@ impl Record {
                 ));
             }
 
-            diesel::update(submissions::table)
-                .filter(submissions::list_id.eq(list))
-                .filter(submissions::id.eq(before.submission_id))
-                .set(submission_patch)
-                .execute(conn)?;
+            // Update the corresponding submission first when submission-specific fields are changed
+            if record.mobile.is_some()
+                || record.video_url.is_some()
+                || record.completion_time.is_some()
+            {
+                diesel::update(submissions::table)
+                    .filter(submissions::list_id.eq(list))
+                    .filter(submissions::id.eq(before.submission_id))
+                    .set((
+                        SubmissionPatchMod::from(record.clone()),
+                        submissions::reviewer_id.eq(Some(authenticated.user_id)),
+                        submissions::claimed_via_queue.eq(false),
+                    ))
+                    .execute(conn)?;
+            }
 
             // Then update the record-specific fields
             let record_update = RecordUpdate::from(record);
@@ -451,14 +460,14 @@ impl Record {
             let result = if record_update == RecordUpdate::default() {
                 records::table
                     .filter(records::list_id.eq(list))
-                    .filter(records::id.eq(record_id))
+                    .filter(records::id.eq(before.id))
                     .select(Record::as_select())
                     .first::<Self>(conn)?
             } else {
                 diesel::update(
                     records::table
                         .filter(records::list_id.eq(list))
-                        .filter(records::id.eq(record_id)),
+                        .filter(records::id.eq(before.id)),
                 )
                 .set(&record_update)
                 .returning(Record::as_select())
@@ -485,10 +494,11 @@ impl Record {
         authenticated: &Authenticated,
     ) -> Result<Self, ApiError> {
         conn.transaction(|conn| -> Result<Self, ApiError> {
+            let before = Self::find_for_update(conn, list, record_id)?;
             let record = diesel::delete(
                 records::table
                     .filter(records::list_id.eq(list))
-                    .filter(records::id.eq(record_id)),
+                    .filter(records::id.eq(before.id)),
             )
             .returning(Record::as_select())
             .get_result::<Record>(conn)?;
@@ -605,9 +615,7 @@ impl Record {
     ) -> Result<Self, ApiError> {
         let record: Record = db
             .run(move |conn| {
-                let record = records::table
-                    .filter(records::list_id.eq(list))
-                    .filter(records::id.eq(record_id))
+                let record = record_filter(list, record_id)
                     .select(Record::as_select())
                     .first::<Record>(conn)?;
 
@@ -759,12 +767,9 @@ impl From<(Record, ExtendedBaseUser, ExtendedBaseLevel)> for ResolvedRecord {
 
 impl ResolvedRecord {
     pub fn find(conn: &mut DbConnection, list: List, record_id: Uuid) -> Result<Self, ApiError> {
-        let record = records::table
-            .filter(records::list_id.eq(list))
-            .filter(records::id.eq(record_id))
+        let record = record_filter(list, record_id)
             .inner_join(users::table)
             .inner_join(levels::table)
-            .order_by(records::completion_time.asc())
             .select((
                 Record::as_select(),
                 ExtendedBaseUser::as_select(),
