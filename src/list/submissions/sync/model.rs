@@ -93,7 +93,9 @@ impl RecordsSync {
                         )
                         .set((
                             submissions::mobile.eq(imported_record.mobile),
-                            submissions::video_url.eq(imported_record.video_url),
+                            submissions::video_url.eq(imported_record.video_url.clone()),
+                            submissions::mod_menu.eq("None"),
+                            submissions::raw_url.eq(imported_record.video_url),
                             submissions::completion_time.eq(imported_record.completion_time),
                             submissions::status.eq(SubmissionStatus::Accepted),
                             submissions::reviewer_id.eq::<Option<uuid::Uuid>>(None),
